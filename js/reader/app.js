@@ -8,7 +8,7 @@ import { TestPaymentProvider, createPurchaseStore, buyStory } from '../core/paym
 import { filterCatalog, sortCatalog, homeRows, facets, wasUpdated, SORTS, FREE_STEPS, TYPES } from '../core/catalog.js';
 import { readerSlots, freePages, isPaidStory, paidPages, clampReadable, pageCount } from '../core/paywall.js';
 import { renderPageText, excerpt } from '../core/format.js';
-import { esc, icon, arrow, meterHtml, priceHtml, priceText, toast, openSheet, prefersReducedMotion } from '../ui.js';
+import { esc, icon, arrow, meterHtml, priceHtml, priceText, toast, openSheet, prefersReducedMotion, blankCoverHtml } from '../ui.js';
 
 const app = document.getElementById('app');
 const prefs = createPrefs();
@@ -234,7 +234,7 @@ function cardGauge(s) {
 function coverHtml(s, cls = 'cover', lazy = true) {
   return s.cover
     ? `<img class="${cls}" src="${esc(media(s.cover))}" alt="" width="600" height="900"${lazy ? ' loading="lazy"' : ''} decoding="async">`
-    : `<span class="${cls} cover-blank" aria-hidden="true"><span>${esc(String(s.title || '?').slice(0, 1))}</span></span>`;
+    : blankCoverHtml(s, cls);
 }
 
 /** meta: optional line under the title in place of genre and language. */
@@ -281,6 +281,49 @@ function rowHtml(row) {
   </section>`;
 }
 
+/**
+ * A shelf with one, two or three stories on it. A strip of one card looks like a
+ * mistake, so the few stories there are get shown whole: cover, blurb, how much is
+ * free, and the way in.
+ */
+function debutItem(s) {
+  const prog = progress.get(s.slug);
+  const own = owned(s.slug);
+  const paid = isPaidStory(s);
+  const total = pageCount(s);
+  const resumeAt = prog ? clampReadable(s, prog.page, own) : 0;
+  const canResume = prog && prog.page > 0 && resumeAt > 0 && resumeAt < total;
+  const href = `#/s/${encodeURIComponent(s.slug)}`;
+  const blurb = String(s.description || '').trim();
+  return `<li class="debut-item" style="--spot:${spot(s)}">
+    <a class="debut-cover" href="${href}" tabindex="-1" aria-hidden="true">${coverHtml(s, 'cover', false)}<span class="cbadge">${esc(t('type.' + storyType(s)))}</span></a>
+    <div class="debut-text">
+      <h3 class="debut-title"><a href="${href}" lang="${esc(s.lang)}">${esc(s.title)}</a></h3>
+      ${s.author ? `<p class="debut-author">${esc(s.author)}</p>` : ''}
+      ${blurb ? `<p class="debut-desc" lang="${esc(s.lang)}">${esc(excerpt(blurb, 180))}</p>` : ''}
+      <p class="debut-tags"><span class="pilltag">${esc(t('genre.' + s.genre))}</span><span class="pilltag">${esc(t('langshort.' + s.lang))}</span><span class="pilltag">${esc(t('pages', { n: total }))}</span></p>
+      <div class="gauge debut-gauge">
+        ${meterHtml({ total, filled: own ? total : paid ? freePages(s) : total, locked: own || !paid ? 0 : paidPages(s), cls: 'meter-lg' })}
+        <p class="gauge-legend">
+          <span><b>${esc(own ? t('catalog.owned') : paid ? t('card.free', { n: freePages(s) }) : t('card.allFree'))}</b></span>
+          ${paid && !own ? `<span class="gauge-locked">${esc(t('story.paidShort', { n: paidPages(s) }))}</span>` : ''}
+        </p>
+      </div>
+    </div>
+    <div class="debut-act">
+      <a class="btn btn-accent" href="#/r/${encodeURIComponent(s.slug)}/${canResume ? resumeAt + 1 : 1}">${esc(canResume ? t('story.continue', { n: resumeAt + 1 }) : t('story.read'))}${arrow()}</a>
+      <a class="btn btn-quiet" href="${href}">${esc(t('story.tabAbout'))}</a>
+    </div>
+  </li>`;
+}
+
+function debutShelf(entries) {
+  return `<section class="debut wrap" aria-labelledby="debut-h">
+    <h2 class="debut-h" id="debut-h">${esc(t('home.shelf'))}</h2>
+    <ul class="debut-list">${sortCatalog(entries, 'shelf').map(debutItem).join('')}</ul>
+  </section>`;
+}
+
 function emptyShelf() {
   return `<section class="shelf-empty wrap" aria-labelledby="empty-title">
     <svg class="shelf-art" viewBox="0 0 320 150" aria-hidden="true">
@@ -305,7 +348,8 @@ async function viewHome() {
   app.innerHTML = `${topbar('home')}
   <main class="home">
     ${cat.stories.length
-      ? `<div class="masthead wrap"><h1><span class="lead-a">${esc(t('home.leadA'))}</span><span class="lead-b">${esc(t('home.leadB'))}</span></h1></div>${rows.map(rowHtml).join('')}`
+      ? `<div class="masthead wrap"><h1><span class="lead-a">${esc(t('home.leadA'))}</span><span class="lead-b">${esc(t('home.leadB'))}</span></h1></div>${
+          cat.stories.length <= 3 ? debutShelf(cat.stories) : rows.map(rowHtml).join('')}`
       : emptyShelf()}
   </main>
   ${footer()}`;
@@ -570,10 +614,10 @@ async function viewStory(slug) {
         <button role="tab" id="tab-pages" aria-controls="panel-pages" aria-selected="false" tabindex="-1" data-tab="pages">${esc(t('story.tabPages'))}<span class="tab-n">${pageCount(s)}</span></button>
       </div>
       <section class="tpanel" role="tabpanel" id="panel-about" aria-labelledby="tab-about">
-        <div class="desc-wrap">
+        ${String(s.description || '').trim() ? `<div class="desc-wrap">
           <p class="desc" id="desc" lang="${esc(s.lang)}">${esc(s.description)}</p>
           <button class="textlink desc-more" data-act="more" aria-controls="desc" aria-expanded="false" hidden>${esc(t('story.more'))}</button>
-        </div>
+        </div>` : ''}
         ${tags.length ? `<ul class="tags" aria-label="${esc(t('story.tags'))}">${tags.map((x) => `<li><a class="pilltag tag" href="#/catalog?q=${encodeURIComponent(x)}" lang="${esc(s.lang)}">${esc(x)}</a></li>`).join('')}</ul>` : ''}
         ${facts(s)}
       </section>
@@ -586,12 +630,14 @@ async function viewStory(slug) {
 
   const desc = app.querySelector('#desc');
   const more = app.querySelector('[data-act=more]');
-  requestAnimationFrame(() => { if (desc.scrollHeight > desc.clientHeight + 2) more.hidden = false; });
-  more.addEventListener('click', () => {
-    const open = desc.classList.toggle('is-open');
-    more.setAttribute('aria-expanded', String(open));
-    more.textContent = t(open ? 'story.less' : 'story.more');
-  });
+  if (desc && more) {
+    requestAnimationFrame(() => { if (desc.scrollHeight > desc.clientHeight + 2) more.hidden = false; });
+    more.addEventListener('click', () => {
+      const open = desc.classList.toggle('is-open');
+      more.setAttribute('aria-expanded', String(open));
+      more.textContent = t(open ? 'story.less' : 'story.more');
+    });
+  }
 
   const tabs = [...app.querySelectorAll('[role=tab]')];
   const select = (tab, focus) => {

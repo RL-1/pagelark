@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { buildCatalog, filterCatalog, facets, slugify, validateStory, storyFile, catalogEntry, sortCatalog, homeRows, wasUpdated, TYPES } from '../js/core/catalog.js';
+import { buildCatalog, filterCatalog, facets, slugify, validateStory, storyFile, catalogEntry, sortCatalog, homeRows, wasUpdated, TYPES, SLUG_RE } from '../js/core/catalog.js';
 import { fixtureSiteFiles } from './fixtures/library.mjs';
 import { renderPageText, excerpt } from '../js/core/format.js';
 import { buildSiteFiles, referencedMedia } from '../js/core/sitebuild.js';
@@ -81,12 +81,21 @@ test('site build includes only published stories and their media', async () => {
   assert.deepEqual(referencedMedia(stories[0]).sort(), ['media/c.webp', 'media/p.webp']);
 });
 
-test('the live site ships with an empty catalog and no story files or media', () => {
+/* The catalog in data/ is whatever the owner has published from the live admin, so the
+   test checks that it is well formed and self-contained, not that it is empty. */
+test('the published catalog is well formed and every story it names is on disk', () => {
   const cat = JSON.parse(readFileSync(new URL('../data/catalog.json', import.meta.url)));
   assert.equal(cat.format, 'pagelark-catalog');
-  assert.deepEqual(cat.stories, []);
-  assert.equal(existsSync(new URL('../data/stories', import.meta.url)), false);
-  assert.equal(existsSync(new URL('../media', import.meta.url)), false);
+  assert.ok(Array.isArray(cat.stories));
+  for (const e of cat.stories) {
+    assert.ok(SLUG_RE.test(e.slug), `slug ${e.slug}`);
+    assert.ok(TYPES.includes(e.type), `type ${e.type}`);
+    const url = new URL(`../data/stories/${e.slug}.json`, import.meta.url);
+    assert.ok(existsSync(url), `data/stories/${e.slug}.json exists`);
+    const s = JSON.parse(readFileSync(url));
+    assert.equal(s.pages.length, e.pageCount);
+    for (const p of referencedMedia(s)) assert.ok(existsSync(new URL('../' + p, import.meta.url)), p);
+  }
 });
 
 test('the fixture library builds a consistent site (11 stories, every image present)', async () => {

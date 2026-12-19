@@ -34,6 +34,35 @@ export function meterHtml({ total, filled = 0, locked = 0, max = 18, cls = '' } 
   return `<span class="meter${cls ? ' ' + cls : ''}" style="--n:${n}" aria-hidden="true">${dots}</span>`;
 }
 
+/**
+ * A row of dots with per-dot states, for the workshop: 'on' = the page has text,
+ * 'gap' = the page is empty, 'lock' = behind the paywall (the two combine).
+ */
+export function dotsHtml(states, cls = '') {
+  return `<span class="meter${cls ? ' ' + cls : ''}" style="--n:${states.length || 1}" aria-hidden="true">${states.map((s) => `<i class="${s}"></i>`).join('')}</span>`;
+}
+
+/** The letters on a cover that has no art: one per word, two at most. */
+export function initials(title) {
+  const words = String(title || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '?';
+  // A one-word title gives one letter — unless the whole title is short enough to stand as it is.
+  if (words.length === 1) return ([...words[0]].length <= 3 ? words[0] : [...words[0]][0]).toLocaleUpperCase();
+  return words.slice(0, 2).map((w) => [...w][0] || '').join('').toLocaleUpperCase();
+}
+
+/**
+ * The placeholder cover: the story's own colour, the house dot field and the initials.
+ * Sized by container units, so the same markup holds from a 34px list thumb to a full cover.
+ */
+export function blankCoverHtml(story, cls = 'cover') {
+  return `<span class="${cls} cover-blank" aria-hidden="true" style="--spot:${esc(story?.accent || '#c4583a')}">
+    <span class="cover-field"></span>
+    <span class="cover-ini">${esc(initials(story?.title))}</span>
+    ${icon('mark', 'cover-mark')}
+  </span>`;
+}
+
 export function priceHtml(t, price, currency = 'star') {
   const word = t(currency === 'coin' ? 'coins' : 'stars', { n: price });
   return `<span class="price" aria-label="${esc(word)}"><span aria-hidden="true">${price}</span>${icon(currency === 'coin' ? 'coin' : 'star', 'icon-s')}</span>`;

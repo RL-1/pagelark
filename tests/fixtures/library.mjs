@@ -157,3 +157,49 @@ export async function fixtureSiteFiles() {
   if (missing.length) throw new Error('fixture media missing: ' + missing.join(', '));
   return files;
 }
+
+/** An empty site: what a freshly pushed repository serves before the first publish. */
+export async function emptySiteFiles() {
+  const { files } = await buildSiteFiles({ stories: [], siteTitle: 'Pagelark', getMedia: async () => null });
+  return files;
+}
+
+/**
+ * The sparse state the live site is really in: one published story, no cover art,
+ * a long title and a page with nothing written on it.
+ */
+export function sparseLibrary() {
+  return [{
+    id: 'fx-one',
+    slug: 'sorok-vosmaya-zima',
+    title: 'Сорок восьмая зима на маяке у Чёрного мыса',
+    author: 'Ирма Лунд',
+    lang: 'ru',
+    genre: 'drama',
+    type: 'novella',
+    featured: false,
+    tags: ['маяк', 'зима'],
+    description: 'Смотритель маяка считает зимы и письма, которые так и не отправил.',
+    cover: '',
+    accent: '#2c6f7b',
+    price: 29,
+    currency: 'star',
+    freeUntil: 2,
+    status: 'published',
+    order: 1,
+    createdAt: ago(3),
+    updatedAt: ago(3),
+    pages: [
+      { text: 'Зима пришла в ночь на вторник и осталась до апреля.\n\n— Опять ты не спишь, — сказал бы отец, если бы был жив.' },
+      { text: 'Свет маяка проходил сквозь снег, как нож сквозь молоко.' },
+      { text: '' },
+      { text: 'На столе лежали сорок восемь конвертов, по одному за зиму.' },
+      { text: 'Весной он отправил первый.' },
+    ].map((p, i) => ({ id: `one-${i}`, text: p.text, image: '', alt: '' })),
+  }];
+}
+
+export async function sparseSiteFiles() {
+  const { files } = await buildSiteFiles({ stories: sparseLibrary(), siteTitle: 'Pagelark', getMedia: async () => null });
+  return files;
+}

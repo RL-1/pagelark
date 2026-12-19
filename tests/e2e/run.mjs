@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { launch } from './browser.mjs';
 import { startStatic, repoFiles } from '../../dev/server.mjs';
 import { createMockGitHub } from '../../dev/mock-github.mjs';
-import { fixtureSiteFiles } from '../fixtures/library.mjs';
+import { fixtureSiteFiles, emptySiteFiles, sparseSiteFiles } from '../fixtures/library.mjs';
 
 let passed = 0;
 const results = [];
@@ -27,11 +27,16 @@ async function step(name, fn) {
 }
 
 const overlay = await fixtureSiteFiles();
-const live = await startStatic(0);
+// The empty and the one-story sites are served from fixtures, so the tests stay the same
+// whatever the owner has published into data/ from the live admin.
+const blank = await emptySiteFiles();
+const live = await startStatic(0, undefined, { overlay: blank });
 const LIVE = `http://127.0.0.1:${live.address().port}`;
+const one = await startStatic(0, undefined, { overlay: await sparseSiteFiles() });
+const ONE = `http://127.0.0.1:${one.address().port}`;
 const fx = await startStatic(0, undefined, { overlay });
 const FX = `http://127.0.0.1:${fx.address().port}`;
-const mock = createMockGitHub({ owner: 'owner', repo: 'pagelark', files: await repoFiles() });
+const mock = createMockGitHub({ owner: 'owner', repo: 'pagelark', files: await repoFiles(undefined, blank) });
 const MOCK = `http://127.0.0.1:${await mock.listen(0)}`;
 const browser = await launch();
 const errors = [];
@@ -189,6 +194,42 @@ try {
     await a.waitForFunction(() => /не принял токен/.test(document.querySelector('.apub-result').textContent));
   });
   await desk.close();
+
+  /* ================= one story: the shape the site is in now ================= */
+  const solo = await browser.newContext(phoneOpts);
+  const o = await solo.newPage();
+  o.on('pageerror', (err) => errors.push('one story: ' + err.message));
+
+  await step('one story: the home page shows it whole instead of a strip of one card', async () => {
+    await o.goto(ONE + '/');
+    await o.waitForSelector('.debut-item');
+    assert.equal(await o.locator('.debut-item').count(), 1);
+    assert.equal(await o.locator('.strip').count(), 0, 'no shelf strip for a single story');
+    assert.match(await o.locator('.debut-item').innerText(), /2 бесплатно/);
+    assert.match(await o.locator('.debut-act .btn-accent').innerText(), /Читать/);
+  });
+
+  await step('a story with no cover gets a drawn placeholder, not a blank box', async () => {
+    assert.equal(await o.locator('.debut-cover .cover-blank').count(), 1);
+    assert.equal(await o.locator('.cover-ini').first().innerText(), 'СВ');
+    await o.goto(ONE + '/#/catalog');
+    await o.waitForSelector('#grid .card');
+    assert.equal(await o.locator('#grid .cover-blank').count(), 1);
+  });
+
+  await step('one story: nothing overflows at 360, long title included', async () => {
+    const narrow = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, locale: 'ru-RU' });
+    const n = await narrow.newPage();
+    n.on('pageerror', (err) => errors.push('one story 360: ' + err.message));
+    for (const [hash, sel] of [['/', '.debut-item'], ['/#/catalog', '#grid .card'], ['/#/s/sorok-vosmaya-zima', '.tp-deal'], ['/#/r/sorok-vosmaya-zima/1', '.leaf']]) {
+      await n.goto(ONE + hash);
+      await n.waitForSelector(sel);
+      const over = await n.evaluate(() => document.body.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(over <= 1, `${hash} overflows by ${over}px`);
+    }
+    await narrow.close();
+  });
+  await solo.close();
 
   /* ================= fixture site: a full shelf ================= */
   const phone = await browser.newContext(phoneOpts);
@@ -400,6 +441,7 @@ try {
   await browser.close();
   await mock.close();
   live.close();
+  one.close();
   fx.close();
   console.log(results.join('\n'));
   console.log(`\n${passed} e2e checks passed${process.exitCode ? ', 1 failed' : ''}`);
