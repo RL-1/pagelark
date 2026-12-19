@@ -107,7 +107,7 @@ function download(name, bytes, type) {
 async function loadFromSite({ silent = false } = {}) {
   if (!silent && !confirm(t('admin.loadSiteConfirm'))) return;
   try {
-    const res = await fetch(new URL('data/catalog.json', SITE), { cache: 'no-cache' });
+    const res = await fetch(new URL(`data/catalog.json?v=${Date.now()}`, SITE), { cache: 'no-cache' });
     // A site that has never been published has no catalog yet: that is an empty site, not an error.
     if (res.status === 404) {
       if (!silent) toast(t('admin.loadSiteEmpty'));

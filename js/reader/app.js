@@ -43,7 +43,10 @@ const storyCache = new Map();
 
 async function loadCatalog() {
   if (catalog) return catalog;
-  const res = await fetch(new URL('data/catalog.json', document.baseURI), { cache: 'no-cache' });
+  // GitHub Pages' CDN holds a file for 10 minutes, so a fresh publish would stay invisible that long.
+  // A buster that changes once a minute keeps the wait short without asking for the file on every view.
+  const bust = Math.floor(Date.now() / 60000);
+  const res = await fetch(new URL(`data/catalog.json?v=${bust}`, document.baseURI), { cache: 'no-cache' });
   if (res.status === 404) return (catalog = { stories: [] });
   if (!res.ok) throw new Error(res.status);
   catalog = await res.json();
