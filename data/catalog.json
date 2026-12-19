@@ -4,7 +4,7 @@
  "site": {
   "title": "Pagelark"
  },
- "generatedAt": 1797717018942,
+ "generatedAt": 1797717075289,
  "collections": [],
  "stories": [
   {
@@ -43,15 +43,15 @@
    "tags": [
     "тест"
    ],
-   "description": "йцкуйцк",
+   "description": "asdfйцкуйцк",
    "cover": "media/2d13191d0908.webp",
    "accent": "#2c6f7b",
    "price": 29,
    "currency": "coin",
    "createdAt": 1797709246232,
-   "updatedAt": 1797717018942,
+   "updatedAt": 1797717075289,
    "freeUntil": 1,
-   "pageCount": 4,
+   "pageCount": 5,
    "chapterCount": 1,
    "freeChapters": 0,
    "chapterPrice": 29,
