@@ -322,6 +322,32 @@ try {
     assert.match(await r.locator('.library').innerText(), /тест/);
   });
 
+  await step('the dot gauge counts free, read and locked pages', async () => {
+    await r.goto(FX + '/#/s/vetrenaya-ulitsa');
+    await r.waitForSelector('.tp-gauge .meter');
+    // 13 pages, 5 free: five filled dots, eight hatched.
+    assert.equal(await r.locator('.tp-gauge .meter i').count(), 13);
+    assert.equal(await r.locator('.tp-gauge .meter i.on').count(), 5);
+    assert.equal(await r.locator('.tp-gauge .meter i.lock').count(), 8);
+    await r.goto(FX + '/#/r/vetrenaya-ulitsa/2');
+    await r.waitForSelector('.track-wrap .meter');
+    assert.equal(await r.locator('.track-wrap .meter i.on').count(), 2, 'two pages read');
+    assert.equal(await r.locator('.track-wrap .meter i.lock').count(), 8, 'paid part stays hatched');
+  });
+
+  await step('nothing overflows sideways at 360', async () => {
+    const narrow = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, locale: 'uk-UA' });
+    const n = await narrow.newPage();
+    n.on('pageerror', (err) => errors.push('360: ' + err.message));
+    for (const [hash, sel] of [['/', '.row'], ['/#/catalog', '#grid .card'], ['/#/s/posledniy-parom', '.tp-deal'], ['/#/library', '.library']]) {
+      await n.goto(FX + hash);
+      await n.waitForSelector(sel);
+      const over = await n.evaluate(() => document.body.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(over <= 1, `${hash} overflows by ${over}px`);
+    }
+    await narrow.close();
+  });
+
   await step('top-bar search on desktop shows matches and leads to the catalog', async () => {
     const wide = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: 'ru-RU' });
     const w = await wide.newPage();

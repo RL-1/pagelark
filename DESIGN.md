@@ -1,178 +1,400 @@
 ---
 name: Pagelark
-description: A night shelf of short illustrated stories, in the layout readers know from manga and webtoon catalogs; Dawn coral for every action.
+description: Ink and gauge — a near-black reading catalog of big calm cards, pill buttons and a dot gauge that counts pages; white-on-black carries every action, Ember marks only money and the lock.
 colors:
-  bg: "#141114"
-  bg-raise: "#1b171c"
-  surface: "#221d23"
-  surface-2: "#2d272f"
-  text: "#f1eaed"
-  muted: "#b3a7af"
-  faint: "#8c8189"
-  dawn: "#ff8a5c"
-  dawn-hover: "#ff9d76"
-  dawn-ink: "#1f0e07"
-  dawn-text: "#ff9a70"
-  free: "#8ad9ab"
-  price: "#f0bf5f"
-  scrim: "rgba(12, 9, 12, 0.82)"
-  focus: "#8cc3f0"
-  light-bg: "#f4f1f2"
-  light-surface: "#ffffff"
-  light-surface-2: "#ebe5e8"
-  light-text: "#1b161b"
-  light-muted: "#5f555c"
-  light-dawn: "#ec6a3d"
-  light-dawn-text: "#b4441b"
-  light-free-text: "#1b7444"
-  sepia-bg: "#efe6d6"
-  sepia-surface: "#f9f3e7"
-  sepia-text: "#2f2418"
-  page-night: "#161316"
-  page-night-ink: "#e6dedb"
-  page-white: "#fbf9f7"
-  page-white-ink: "#231c1f"
-  page-sepia: "#f3e7cf"
-  page-sepia-ink: "#3b2a1b"
+  bg: "#09090a"
+  bg-raise: "#101012"
+  surface: "#161618"
+  surface-2: "#202023"
+  surface-3: "#2a2a2e"
+  line: "rgba(255, 255, 255, 0.07)"
+  line-2: "rgba(255, 255, 255, 0.16)"
+  text: "#f4f3f1"
+  muted: "#a3a1a0"
+  faint: "#767475"
+  pale: "#f3f1ed"
+  pale-ink: "#121214"
+  pale-muted: "#5d5b58"
+  pale-line: "rgba(18, 18, 20, 0.14)"
+  solid: "#f4f3f1"
+  solid-ink: "#0b0b0c"
+  solid-hover: "#ffffff"
+  ember: "#ff7a3d"
+  ember-text: "#ff9254"
+  ember-ink: "#1a0a03"
+  scrim: "rgba(8, 8, 9, 0.74)"
+  focus: "#7fb4ff"
+  page: "#0f0f10"
+  page-ink: "#e8e6e3"
+  page-muted: "#98969a"
+  chip-ink: "#f4f2ef"
+  black: "#000"
+  shadow-ink: "rgba(0, 0, 0, 0.5)"
+  light-bg: "#edebe7"
+  light-surface: "#f8f7f4"
+  light-surface-2: "#e3e1db"
+  light-surface-3: "#d8d5ce"
+  light-text: "#16161a"
+  light-muted: "#56545a"
+  light-faint: "#7c7980"
+  light-pale: "#16161a"
+  light-pale-ink: "#f6f5f2"
+  light-pale-muted: "#a7a5a4"
+  light-ember: "#d9490d"
+  light-ember-text: "#a93806"
+  light-page: "#fbfaf7"
+  light-page-ink: "#1b1a1d"
+  light-page-muted: "#64616a"
+  light-focus: "#1a5ca8"
+  sepia-bg: "#e8dfcd"
+  sepia-surface: "#f5eedf"
+  sepia-surface-2: "#ddd1b9"
+  sepia-surface-3: "#d1c3a7"
+  sepia-text: "#231a0f"
+  sepia-muted: "#5e4f3b"
+  sepia-faint: "#83735c"
+  sepia-pale: "#231a0f"
+  sepia-pale-ink: "#f6efe1"
+  sepia-pale-muted: "#b2a48e"
+  sepia-ember: "#c24a10"
+  sepia-ember-text: "#973808"
+  sepia-page: "#f3e7cf"
+  sepia-page-ink: "#352614"
+  sepia-page-muted: "#6b5842"
+  spot: "#c4583a"
+  admin-bg: "#edebe7"
+  admin-panel: "#ffffff"
+  admin-line: "#e0ded8"
+  admin-line-2: "#c9c6be"
+  admin-ink: "#16161a"
+  admin-muted: "#56545a"
+  admin-hover: "#f5f3f0"
+  admin-danger: "#a02a2a"
+  admin-add-bg: "#dff2e6"
+  admin-add-ink: "#1b5e37"
+  admin-update-bg: "#fdf0d6"
+  admin-update-ink: "#8a5a12"
+  admin-delete-bg: "#fbe3df"
+  admin-delete-ink: "#7c2318"
+  admin-note-bg: "#fdf3df"
+  admin-note-ink: "#5b3a07"
+  admin-note-ink-2: "#6b4a07"
+  admin-done-bg: "#e6f1df"
+  admin-done-ink: "#24501a"
+  admin-ok-bg: "#e1efdc"
+  admin-ok-ink: "#2c5a1e"
+  admin-ok-2: "#2c7a3a"
+  admin-draft-ink: "#574d55"
 typography:
-  wordmark:
+  display:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "32px"
+    fontWeight: 600
+    letterSpacing: "-0.045em"
+  display-lg:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "46px"
+    fontWeight: 600
+    letterSpacing: "-0.045em"
+  display-italic:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "32px"
+    fontWeight: 300
+    fontStyle: italic
+    letterSpacing: "-0.02em"
+  display-empty:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "clamp(25px, 7vw, 30px)"
+    fontWeight: 600
+  numeral-xl:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "56px"
+    fontWeight: 600
+    letterSpacing: "-0.05em"
+  numeral-lg:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "50px"
+    fontWeight: 600
+    letterSpacing: "-0.05em"
+  numeral:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "44px"
+    fontWeight: 600
+    letterSpacing: "-0.05em"
+  numeral-sm:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "38px"
+    fontWeight: 600
+    letterSpacing: "-0.05em"
+  numeral-xs:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "26px"
+    fontWeight: 600
+    letterSpacing: "-0.04em"
+  numeral-unit:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "13px"
+    fontWeight: 500
+  page-title:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "30px"
+    fontWeight: 600
+    letterSpacing: "-0.045em"
+  page-title-lg:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "40px"
+    fontWeight: 600
+    letterSpacing: "-0.045em"
+  story-title:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "27px"
+    fontWeight: 600
+    letterSpacing: "-0.025em"
+  story-title-lg:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "42px"
+    fontWeight: 600
+    letterSpacing: "-0.025em"
+  end-title:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "36px"
+    fontWeight: 600
+  paywall-title:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "24px"
+    fontWeight: 600
+  author:
     fontFamily: "Literata, Georgia, serif"
     fontSize: "20px"
-    fontWeight: 600
+    fontWeight: 300
     fontStyle: italic
-  title:
+  author-sm:
     fontFamily: "Literata, Georgia, serif"
-    fontSize: "23px / 36px from 760px"
-    fontWeight: 600
-    lineHeight: 1.15
+    fontSize: "17px"
+    fontWeight: 300
+    fontStyle: italic
   section:
     fontFamily: "Onest, -apple-system, sans-serif"
-    fontSize: "18px / 21px from 760px"
-    fontWeight: 700
+    fontSize: "19px"
+    fontWeight: 600
+    letterSpacing: "-0.035em"
+  section-lg:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "24px"
+    fontWeight: 600
+    letterSpacing: "-0.035em"
+  sheet-title:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "20px"
+    fontWeight: 600
+    letterSpacing: "-0.028em"
+  wordmark:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "21px"
+    fontWeight: 600
+    letterSpacing: "-0.045em"
+  button:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "15.5px"
+    fontWeight: 600
+    letterSpacing: "-0.018em"
   card-title:
     fontFamily: "Onest, -apple-system, sans-serif"
-    fontSize: "13.5px"
+    fontSize: "14.5px"
     fontWeight: 600
-    lineHeight: 1.3
+    letterSpacing: "-0.024em"
+  card-title-lg:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "15.5px"
+    fontWeight: 600
+    letterSpacing: "-0.024em"
   ui:
     fontFamily: "Onest, -apple-system, sans-serif"
-    fontSize: "14–15px"
+    fontSize: "15px"
+    fontWeight: 400
+    letterSpacing: "-0.011em"
+  ui-sm:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "14px"
+    fontWeight: 500
+  field:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "16px"
     fontWeight: 400
   meta:
     fontFamily: "Onest, -apple-system, sans-serif"
-    fontSize: "12–13px"
+    fontSize: "13px"
+    fontWeight: 500
+  meta-sm:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "12.5px"
+    fontWeight: 500
+  folio:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "12px"
     fontWeight: 500
   badge:
     fontFamily: "Onest, -apple-system, sans-serif"
-    fontSize: "10.5–11.5px"
+    fontSize: "11px"
     fontWeight: 600
   reading:
     fontFamily: "Literata, Georgia, serif"
-    fontSize: "16–24px, set by the reader (default 18px)"
+    fontSize: "16-24px, set by the reader (default 18px)"
     lineHeight: 1.62
+  blurb:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "17px"
+    lineHeight: 1.68
 rounded:
-  badge: "5px"
-  cover: "6px"
-  chip: "8px"
-  button: "10px"
-  field: "10px"
-  panel: "12px"
-  sheet: "18px"
+  focus: "4px"
+  hit-cover: "7px"
+  sm: "10px"
+  cover: "14px"
+  md: "16px"
+  lg: "22px"
+  xl: "28px"
+  pill: "999px"
+  admin-hairline: "2px"
+  admin-thumb: "3px"
+  admin-card: "6px"
+  admin-chip: "8px"
+  admin-field: "9px"
+  admin-panel: "12px"
+  admin-phone-inner: "27px"
+  admin-phone: "36px"
 spacing:
-  gutter: "16px"
-  max-width: "1240px"
-  strip-gap: "12px / 16px"
-  grid-gap: "18px 10px / 26px 16px"
+  gutter: "18px / 28px from 760px"
+  max-width: "1180px"
+  strip-gap: "16px / 22px"
+  grid-gap: "34px 18px / 44px 24px"
+  card-width: "152px strip, 196px Popular / 186px and 248px from 760px"
 components:
   button-accent:
-    backgroundColor: "{colors.dawn}"
-    textColor: "{colors.dawn-ink}"
-    rounded: "{rounded.button}"
-    height: "46px"
+    backgroundColor: "{colors.solid}"
+    textColor: "{colors.solid-ink}"
+    rounded: "{rounded.pill}"
+    height: "54px"
   button-quiet:
+    border: "1px {colors.line-2}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.pill}"
+    height: "54px"
+  chip:
     backgroundColor: "{colors.surface-2}"
     textColor: "{colors.text}"
-    rounded: "{rounded.button}"
-    height: "46px"
+    rounded: "{rounded.pill}"
+    height: "38px"
   chip-selected:
-    backgroundColor: "{colors.dawn}"
-    textColor: "{colors.dawn-ink}"
-    rounded: "{rounded.chip}"
-    height: "34px"
-  type-badge:
-    backgroundColor: "{colors.dawn}"
-    textColor: "{colors.dawn-ink}"
-    rounded: "{rounded.badge}"
-  free-chip:
+    backgroundColor: "{colors.solid}"
+    textColor: "{colors.solid-ink}"
+    rounded: "{rounded.pill}"
+  pilltag:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.pill}"
+    height: "32px"
+  card-badge:
     backgroundColor: "{colors.scrim}"
-    textColor: "#f3edf0"
-    rounded: "{rounded.badge}"
+    textColor: "{colors.chip-ink}"
+    rounded: "{rounded.pill}"
+  pale-card:
+    backgroundColor: "{colors.pale}"
+    textColor: "{colors.pale-ink}"
+    rounded: "{rounded.xl}"
+  meter-dot-on:
+    backgroundColor: "currentColor"
+  meter-dot-off:
+    backgroundColor: "currentColor at 18%"
+  meter-dot-locked:
+    backgroundColor: "{colors.ember}, hatched at 135°"
 ---
 
 # Design System: Pagelark
 
 ## Overview
 
-**North star: "The night shelf."** The owner asked for the layout readers know from manga and webtoon catalog sites (they named remanga.org as the reference). Pagelark takes the genre's patterns, not its look: a dark, dense, cover-led catalog with horizontal shelves, vertical cover cards with badges, a filter panel beside a grid, and a title page with a blurred cover backdrop. Nothing is copied: not the name, logo, colours, illustrations or copy.
+**North star: "Ink and gauge."** Pagelark is a near-black reading catalog. The ground is almost black, cards sit one tone above it, and nothing is boxed in by a border: rank comes from tone and from space. Radii are very large (22–28px on cards, full pills on every button), padding is generous, and the illustrated covers are the only loud colour on the screen.
 
-Pagelark's own identity sits in three places:
-- **Dawn**, a warm coral (`#ff8a5c`). A lark sings before sunrise, so the one accent is the colour of first light. It marks every action (Read, Buy, selected chip, the type badge, the active tab, the progress line) and nothing decorative.
-- **Literata** for the wordmark (italic), story titles on the title page, the empty-shelf headline and the reading page. Everything else is Onest, so the catalog stays dense and quiet and the stories read like books.
-- **The lark mark**: a page with a folded corner and a bird. It appears in the top bar, the footer, the first page of every story, the end card and the empty shelf.
+Three ideas carry the identity.
 
-Each story keeps its own spot colour (`--spot`, set by the admin). It only colours that story's drop cap and scene breaks in the reader and the cover placeholder when a story has no cover.
+- **Contrast is the system.** The main action is a solid pill in the ground's opposite: near-white on dark, near-black in the light and sepia themes. Calm actions are outlined pills. There is no coloured button anywhere.
+- **The dot gauge.** Rows of dots count pages: filled = free or already read, hollow = still ahead, hatched = behind the paywall. It appears on every cover card, on the story page, in the reader's bottom bar, on the paywall and in the library. It is the one mark that makes the product's own rule — the first pages are free — visible at a glance, at any size, without a number having to be read.
+- **One accent, Ember** (`#ff7a3d`), spent only on money and the locked boundary: the price glyph, the lock, the hatched dots, the test-mode dot and the lock on locked page rows. Nowhere else. The coral that used to mark every button, badge and chip is gone.
+
+Each story still owns a spot colour (`--spot`, set by the admin). It colours only that story's drop cap and scene breaks in the reader, and the placeholder cover when a story has no art.
 
 ## Colours
 
 Dark is the default for everyone (no `prefers-color-scheme` guessing); light and sepia are a choice in the language and theme menu or in the reader settings. All three themes share the structure below; only the values change.
 
-- **Ground**: `bg` for the page, `bg-raise` for the top bar, popovers and sheets, `surface` and `surface-2` for fields, chips and quiet buttons. Rank comes from these tone steps and hairlines (`--line`, `--line-2`), not from borders around cards.
-- **Text**: `text`, `muted` for secondary text (at least 4.5:1 on `bg` in every theme), `faint` only for locked rows and decorative icons.
-- **Dawn**: the action colour. Buttons and selected chips use Dawn with `dawn-ink` text (dark text on coral reads at 7:1). Text links in Dawn use `dawn-text`, a lighter (dark theme) or deeper (light theme) variant that passes 4.5:1.
-- **Free** (mint): the dot on the free-pages chip and the "N pages free" line. Text uses `free-text`, which is deeper in light themes.
-- **Price** (gold): the star and coin icons and the test-mode dot.
-- **Scrim**: the near-black pill behind chips laid over cover art, the same in every theme, so chips stay legible on any cover.
-- **Reading page**: night, white or sepia paper with its own ink, picked in the reader settings.
+- **Ground**: `bg` for the page and the blurred top bar, `surface` for calm cards (the filter panel, the deal card, the footer band), `surface-2` and `surface-3` for chips, fields and hover.
+- **Text**: `text`, `muted` for secondary text (≥4.5:1 on `bg` in every theme), `faint` only for locked rows.
+- **Pale**: the one card that goes the other way. On the dark theme it is near-white (`pale` / `pale-ink`); in light and sepia it flips to near-black. It is used in exactly three places, all of them the same moment in the product: **the paywall card, the paid-part gate in the pages list, and the test-purchase sheet.** Pale means "this is the threshold where money happens". Anything inside a pale card carries `.on-pale`, which inverts buttons, links and the test tag.
+- **Solid**: the primary pill — `solid` / `solid-ink`, the ground's opposite in each theme.
+- **Ember**: money and the lock, never decoration. `ember-text` is the variant that passes 4.5:1 for small text in each theme.
+- **Scrim**: the near-black pill behind the type badge on cover art, the same in every theme, so badges stay legible on any cover.
+- **Reading page**: `page` / `page-ink`, picked in the reader settings (night, white or sepia paper).
 
 ## Typography
 
-- Wordmark: Literata italic 600, 20px.
-- Title page title: Literata 600, 23px on phones, 36px from 760px, balanced.
-- Section headings (shelves, catalog, library): Onest 700, 18–24px.
-- Card titles: Onest 600, 13.5px, two lines at most.
-- Meta and labels: Onest 500, 12–13px, sentence case, no letter spacing.
-- Badges and chips on covers: Onest 600, 10.5–11.5px.
-- Reading: Literata 400 at the reader's size (`--read-size`, 16–24px), line height 1.62, 34em measure, indented paragraphs, hyphenation, a drop cap on page one.
+One geometric sans for the interface, one serif for reading, and nothing else.
+
+- **Onest**, tight: the wordmark, headings, card titles, numerals, labels and buttons. Tracking runs from −0.011em on body text to −0.05em on the big numerals; the bigger the type, the tighter it sets.
+- **Literata**: story text, story titles, blurbs, the paywall and end headings — and, in **light 300 italic**, the second line of a headline.
+- **The headline pattern** is one bold sans line over one lighter italic serif line (`.lead-a` / `.lead-b`). It is used twice in the whole product: the home masthead and the empty shelf. It is not a general heading style.
+- **Numbers lead.** A quantity is set as a large tabular numeral with a small unit beside it (`.num` + `.num-unit`): the catalog count, the page count and the price on the story page, and the price on the paywall. 26–56px, `font-variant-numeric: tabular-nums`.
 
 **The Reader Owns the Size Rule.** Reading text size comes only from the reader's setting. Nothing on the page may fix it.
 
+## The dot gauge
+
+`meterHtml({ total, filled, locked, max })` renders `.meter` as a grid of equal columns, so any page count fits any width; `--meter-cap` stops the dots growing too fat, and `max` scales long stories down (one dot can then stand for several pages — the word beside it always states the truth).
+
+| where | filled | hatched |
+|---|---|---|
+| cover card (max 12) | free pages | paid pages |
+| story page, `.meter-lg` (max 18) | free pages, or all of them when bought | paid pages |
+| reader bottom bar (max 20) | pages read | paid pages, while unbought |
+| library row (max 14) | pages read | paid pages, while unbought |
+| paywall, `.meter-lg` | free pages | pages behind the lock |
+
+A gauge is always paired with words (`.gauge-legend`: "4 бесплатно" on the left, "8 платных" in Ember on the right), and the dots themselves are `aria-hidden`.
+
 ## Layout
 
-- Container 1240px with 16px gutters plus safe areas.
-- **Top bar** (sticky, blurred `bg-raise`): mark and wordmark, Catalog, search, «Мои покупки», language button. Below 760px the links become 44px icon buttons and search becomes an icon that opens the catalog with its search field focused.
-- **Home**: horizontal shelves, in this order and only when they have stories: Continue reading (from local progress), Popular (stories the admin marked), New (by first publish date), Updated (edited at least a day after first publish), then one shelf per genre with two or more stories. Shelves scroll with snap; arrow buttons appear on wide screens with a pointer. Popular cards are larger. No invented numbers anywhere.
-- **Catalog**: three columns on phones, four from 600px, an auto-fill grid next to a 290px sticky filter panel from 900px. On phones the filters fold into a «Фильтры» disclosure with a count of active filters. Sort is a select beside the heading.
-- **Title page**: a blurred, faded copy of the cover behind the header; the cover (118px on phones, 220px wide), badges, title, page count and free pages; Read/Continue and Buy; then tabs «Описание» (description clamped to four lines with «Подробнее», tags, facts) and «Страницы» (one row per page, a paid-part gate with lock and price, locked rows that are not links).
-- **Reader**: fixed full-screen page between a top bar and a bottom bar with the progress track; the locked part of the track is hatched with a small lock at the boundary.
+- Container 1180px, gutters 18px (28px from 760px) plus safe areas.
+- **Top bar** (sticky, blurred `bg`): mark and wordmark, Catalog, search, «Мои покупки», language pill. Below 760px the links become 44px icon buttons and search becomes an icon that opens the catalog with its field focused.
+- **Home**: a masthead (the two-line headline), then horizontal shelves — Continue reading, Popular, New, Updated, then one shelf per genre with two or more stories. Cards are large (152px, 196px for Popular) and few per screen; rows sit 38–56px apart. No invented numbers anywhere.
+- **Catalog**: the title, then the count as a big numeral beside the sort pill; two columns on phones, three from 560px, an auto-fill grid of ≥196px cards next to a 300px sticky filter card from 900px. On phones the filters fold into a «Фильтры» disclosure with a count of active filters.
+- **Story page**: a blurred cover backdrop; the cover (136px on phones, 250px from 760px) and, beside it, pill tags, the title and the author in light italic serif. Below — and beside the cover on wide screens — the **deal card**: the page count and price as numerals, the free/paid gauge, then the solid Read pill and the outlined Buy pill with the test-mode tag. Then pill tabs «Описание» / «Страницы».
+- **Reader**: a fixed full-screen page between two quiet bars; the bottom bar carries the progress gauge and the folio.
 
 ## Components
 
-- **Cover card**: 2:3 cover, 6px radius, soft shadow; type badge top-left in Dawn; free-pages chip bottom-left on the scrim (or «Куплено» with a check); a 3px progress line along the bottom when the reader has started it; title and genre · language below.
-- **Buttons**: 46px, 10px radius. Accent (Dawn) for the main action, Quiet (`surface-2`) for the rest, text links for minor actions. Press shrinks to 0.97.
-- **Chips**: 34px, 8px radius, `surface-2`; selected chips fill with Dawn.
-- **Paywall**: the cover dimmed behind a Dawn lock, a blurred halo of the cover behind it, the title, the remaining page count, the Buy button with the price, the test-mode tag and its note. After a test purchase the shackle lifts and the lock fades, then the page turns to the first paid page. This is the one authored motion moment.
-- **Test-mode tag**: a pill with a gold dot and «Оплата в тестовом режиме», shown wherever a price appears and in the footer.
-- **Empty shelf**: a line drawing of a shelf with three dashed outlines and the lark mark, a serif headline and one sentence. No buttons, and never a link to the admin.
+- **Cover card**: 2:3 cover, 14px radius, soft offset shadow; the type badge is a scrim pill at the top left; a 3px white progress line along the bottom when the reader has started it. Below the cover: the free gauge and its word, then the title, then genre · language.
+- **Buttons**: 54px, full pill. `btn-accent` is solid (the ground's opposite), `btn-quiet` is a 1px outline, and inside `.on-pale` both invert. A link that goes somewhere carries the ↗ glyph (`arrow-out`). Press shrinks to 0.975.
+- **Chips and tags**: 38px pills for filters (selected = solid), 32px `pilltag` for genres, languages and story tags.
+- **Paywall**: a pale card inside the reading page — the dimmed cover with an Ember lock, the heading, the sentence, the gauge, the price as a big numeral, the solid Buy pill, the test-mode tag and its note. After a test purchase the shackle lifts, the cover brightens and the lock fades, then the page turns. This is the one authored motion moment.
+- **Test-mode tag**: an outlined pill with an Ember dot, shown wherever a price appears and in the footer.
+- **Footer band**: four icon + two-line items in one `surface` card (free start, test payments, three languages, three themes), then the mark, one sentence and the test-mode tag.
+- **Empty shelf**: a line drawing of a shelf with three dashed outlines and the lark mark, the bold headline and one sentence. No buttons, and never a link to the admin.
 
 ## Depth and motion
 
-Covers carry a soft offset shadow; popovers and sheets a larger one. Everything else is flat. Motion is short and ease-out: page turns slide 28–36px, sheets rise 40px, popovers drop 4px, the unlock lifts the shackle. Reduced motion turns all of it off.
+Covers and pale cards carry a soft offset shadow; popovers and sheets a larger one. Everything else is flat — no glass used as decoration, no coloured halos. Motion is short and ease-out: page turns slide 28–36px, sheets rise 44px, popovers drop 6px, covers scale 1.04 on hover over 700ms, the unlock lifts the shackle. Reduced motion turns all of it off.
 
 ## Do and don't
 
-- **Do** keep Dawn for actions and state, nothing ornamental.
+- **Do** keep Ember for money and the lock, and nothing else. If a new element wants colour, it wants weight or space instead.
+- **Do** use the pale card only at the paid threshold. A second pale card on a screen would break what it means.
+- **Do** pair every gauge with the words that say what it counts.
 - **Do** show the test-mode tag wherever a price appears while payments are test-only.
 - **Do** build shelves only from what the admin set and what this reader did. No view counts, ratings or "trending" claims.
+- **Don't** put a border around a card. Separation is tone and space.
 - **Don't** link to the admin from any reader screen.
 - **Don't** use emoji or Unicode characters as icons; take them from `assets/icons.svg`.
 - **Don't** copy any real catalog's name, logo, colours, illustrations or copy.
+
+## The admin
+
+The workshop is a light work table under the same ink top bar, with Ember on the one action that matters, Publish. It inherits `base.css` — pills, sheets, toasts and the type ramp — at lower volume, and keeps its own light tokens (`--a-*`). It is an Operate surface: density and plain labels outrank expression.

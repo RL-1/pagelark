@@ -7,7 +7,7 @@ import { launch } from './browser.mjs';
 import { startStatic } from '../../dev/server.mjs';
 import { fixtureSiteFiles } from '../fixtures/library.mjs';
 
-const OUT = process.argv[2] || join(homedir(), 'Downloads/claude-2026-12-19/pagelark-v2');
+const OUT = process.argv[2] || join(homedir(), 'Downloads/claude-2026-12-19/pagelark-v3');
 mkdirSync(OUT, { recursive: true });
 const live = await startStatic(0);
 const LIVE = `http://127.0.0.1:${live.address().port}`;

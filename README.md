@@ -31,7 +31,7 @@ npm test             # unit tests: paywall, progress, purchases, catalog, page f
 npm run e2e          # real browser: read free pages, hit the paywall, test-buy, continue;
                      # admin: create a story, add pages and an image, publish to the mock
 npm run screens      # screenshots (empty site and fixture library, 390/360/1280, dark and light)
-                     # into ~/Downloads/claude-2026-12-19/pagelark-v2 (or a given folder)
+                     # into ~/Downloads/claude-2026-12-19/pagelark-v3 (or a given folder)
 ```
 
 The browser tests use `playwright-core` with an already installed Chromium. If none is found, set `PLAYWRIGHT_CHROMIUM=/path/to/chrome` or run `npx playwright install chromium`.

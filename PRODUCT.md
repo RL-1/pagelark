@@ -45,6 +45,7 @@ An original story-reading site; it must not copy any existing app's name, art, c
 - Name: Pagelark (chosen by the build agent; alternates offered to the owner).
 - Brief asks for a warm, book-like identity with good serif reading type, generous measure and leading, tactile covers; it must not look AI-made or templated.
 - Owner's follow-up: the layout should feel like a manga/webtoon catalog site (remanga.org named as the reference): dark-first, cover shelves, filter panel, title page with backdrop. Patterns only; nothing of that site's name, logo, colours, art or copy.
+- Owner's second follow-up (2026-12-19), with an attached screenshot of another product's pricing section: make the interface "like a perfect UI", in black tones and prettier than it was. Craft only — very large soft radii, big calm cards, separation by tone, a dot-matrix meter as the motif, numbers leading, full pill buttons, far less colour. Nothing of that page's content, layout or copy.
 
 ## Evidence on Hand
 
