@@ -621,10 +621,22 @@ async function sendPreview() {
 
 /* ---------------- publish ---------------- */
 
+/** The admin is served from the very repo it publishes to, so its own URL names owner and repo. */
+function guessRepo() {
+  const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
+  if (!m) return { owner: '', repo: '' };
+  const owner = m[1];
+  const seg = location.pathname.split('/').filter(Boolean);
+  // A project site is /<repo>/admin/; a user site is /admin/, and its repo is the host itself.
+  const repo = seg.length > 1 ? seg[0] : location.hostname;
+  return { owner, repo };
+}
+
 function pubSettings() {
   let v = {};
   try { v = JSON.parse(localStorage.getItem(LS_PUB) || '{}'); } catch { /* empty */ }
-  return { owner: v.owner || '', repo: v.repo || '', branch: v.branch || 'main', apiBase: v.apiBase || 'https://api.github.com', token: localStorage.getItem(LS_TOKEN) || '' };
+  const g = guessRepo();
+  return { owner: v.owner || g.owner, repo: v.repo || g.repo, branch: v.branch || 'main', apiBase: v.apiBase || 'https://api.github.com', token: localStorage.getItem(LS_TOKEN) || '' };
 }
 
 const STEPS = ['ref', 'diff', 'blobs', 'tree', 'commit', 'update', 'done'];
