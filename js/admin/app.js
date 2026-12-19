@@ -475,7 +475,7 @@ function coverBlock(s) {
           <span class="afield-label" id="accent-label">${esc(t('admin.f.accent'))}</span>
           <div class="aswatches" role="group" aria-labelledby="accent-label">
             ${ACCENTS.map((c) => `<button type="button" class="aswatch${c === s.accent ? ' is-on' : ''}" data-accent="${c}" style="--c:${c}" aria-label="${c}" aria-pressed="${c === s.accent}"></button>`).join('')}
-            <span class="aswatch-custom" style="background:${esc(s.accent || '#4b1527')}"><input type="color" data-field="accent" value="${esc(s.accent || '#4b1527')}" aria-label="${esc(t('admin.f.accent'))}"></span>
+            <span class="aswatch-custom" style="background:${esc(s.accent || '#c4583a')}"><input type="color" data-field="accent" value="${esc(s.accent || '#c4583a')}" aria-label="${esc(t('admin.f.accent'))}"></span>
           </div>
         </div>
         <span class="afield-hint">${esc(s.cover ? t('admin.imageDrop') : t('admin.ready.coverTodo'))}</span>
@@ -603,7 +603,7 @@ function chapterCard(s) {
     <div class="aform">
       ${field(t('admin.ch.title'), `<input data-chfield="title" value="${esc(raw.title || '')}" maxlength="120" placeholder="${esc(t('admin.ch.titlePlaceholder'))}">`, '', 'span-2')}
       <div class="afield">
-        <span class="afield-label" id="chfree-label">${esc(t('admin.ch.free'))}</span>
+        <span class="afield-label" id="chfree-label">${esc(t('admin.ch.access'))}</span>
         <label class="aswitch"><input type="checkbox" data-chfield="free" aria-labelledby="chfree-label"${ch.free ? ' checked' : ''}><span class="aswitch-track"></span><span>${esc(ch.free ? t('admin.ch.free') : t('admin.ch.paid'))}</span></label>
       </div>
       ${ch.free ? '<div class="afield"></div>' : unitField(t('admin.ch.price'), 'chprice', ch.price, icon('coin', 'icon-s'), { min: 0 })}

@@ -113,11 +113,4 @@ export function clampReadable(story, index, access) {
   return best;
 }
 
-/** The slot that opens a chapter: its title card, its first page, or its paywall. */
-export function slotForChapter(story, chapterId, access) {
-  const slots = readerSlots(story, access);
-  const i = slots.findIndex((s) => s.chapter === chapterId);
-  return i < 0 ? 0 : i;
-}
-
 export { chaptersOf, chapterUnlocked, chapterOfPage, isFlat, normalizeAccess };

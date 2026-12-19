@@ -8,7 +8,7 @@ import { createProgressStore, createPrefs } from '../core/progress.js';
 import { TestPaymentProvider, createPurchaseStore, buyCoins, buyStory, unlockChapter } from '../core/payments.js';
 import { createWallet, createUnlockStore, COIN_PACKS } from '../core/wallet.js';
 import { filterCatalog, sortCatalog, homeRows, facets, wasUpdated, similarStories, completionOf, SORTS, FREE_STEPS, TYPES } from '../core/catalog.js';
-import { readerSlots, freePages, isPaidStory, paidPages, clampReadable, pageCount, chapterCount, slotForChapter } from '../core/paywall.js';
+import { readerSlots, freePages, isPaidStory, paidPages, clampReadable, pageCount, chapterCount } from '../core/paywall.js';
 import { chaptersOf, chapterUnlocked, chapterOfPage } from '../core/chapters.js';
 import { renderPageText, excerpt } from '../core/format.js';
 import { esc, icon, arrow, meterHtml, priceHtml, priceText, toast, openSheet, prefersReducedMotion, blankCoverHtml } from '../ui.js';
@@ -1297,9 +1297,12 @@ function startPreview() {
     // unless it is showing the paywall on purpose.
     const ch = chs[Math.min(Math.max(0, msg.chapter ?? 0), chs.length - 1)] || chs[0];
     if (wantPaywall) {
+      // Everything opens except the chapter being shown, so the workshop sees that
+      // chapter's own paywall and nothing else in the way.
       const locked = chs.find((c) => !c.free) || ch;
       const acc = { owned: false, unlocked: chs.filter((c) => c !== locked).map((c) => c.id) };
-      renderReader(s, slotForChapter(s, locked.id, acc) + (locked.freeUntil || 0), { acc, save: false });
+      const at = readerSlots(s, acc).findIndex((x) => x.type === 'paywall' && x.chapter === locked.id);
+      renderReader(s, Math.max(0, at), { acc, save: false });
       return;
     }
     const page = ch.first + Math.min(Math.max(0, msg.page || 0), Math.max(0, ch.pageCount - 1));

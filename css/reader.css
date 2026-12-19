@@ -538,7 +538,7 @@ body[data-view='r'] .toast { bottom: calc(84px + var(--safe-bottom)); }
   display: grid; grid-template-columns: 54px minmax(0, 1fr); grid-template-areas: 'cover text' 'go go';
   gap: 12px 14px; align-items: center; padding: 14px; background: var(--surface); border-radius: var(--r-lg);
 }
-.cont-cover { grid-area: cover; display: block; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; box-shadow: var(--shadow-cover); background: var(--surface-2); }
+.cont-cover { grid-area: cover; display: block; aspect-ratio: 2 / 3; border-radius: 7px; overflow: hidden; box-shadow: var(--shadow-cover); background: var(--surface-2); }
 .cont-cover .cover { width: 100%; height: 100%; object-fit: cover; }
 .cont-text { grid-area: text; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; }
 .cont-title { margin: 0; font: 600 15.5px/1.25 var(--sans); letter-spacing: -0.025em; }
@@ -621,7 +621,6 @@ body[data-view='r'] .toast { bottom: calc(84px + var(--safe-bottom)); }
    and keeps the test-mode tag in reach of the button. */
 .pw-card-chapter { padding: 22px 22px 20px; }
 .pw-card-chapter .pw-art { width: min(104px, 30vw); margin-bottom: 16px; }
-.pw-card-chapter .pw-title { font-size: 22px; }
 .pw-card-chapter .pw-body { margin-bottom: 18px; font-size: 14px; }
 .pw-card-chapter .pw-gauge { margin-bottom: 18px; }
 .pw-card-chapter .pw-rest { margin: 0 0 14px; }

@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chaptersOf, hasChapters, isFlat, chapterUnlocked, chapterOfPage, splitFlatStory, readablePages } from '../js/core/chapters.js';
-import { pageCount, freePages, isPaidStory, paidPages, isPageLocked, readerSlots, clampReadable, chapterCount, freeChapterCount, chapterPriceOf, slotForChapter } from '../js/core/paywall.js';
+import { pageCount, freePages, isPaidStory, paidPages, isPageLocked, readerSlots, clampReadable, chapterCount, freeChapterCount, chapterPriceOf } from '../js/core/paywall.js';
 import { storyFile } from '../js/core/catalog.js';
 
 /* The shape the live site and the owner's drafts are in today. */
@@ -112,8 +112,6 @@ test('a deep link cannot step over a chapter paywall', () => {
   assert.equal(readerSlots(s, true)[6].index, 4);
   assert.equal(clampReadable(s, 0, false), 0);
   assert.equal(clampReadable(s, 99, true), 7, 'past the end shows the end card');
-  assert.equal(slotForChapter(s, 'c2', false), 2);
-  assert.equal(slotForChapter(s, 'nope', false), 0);
 });
 
 test('chapterOfPage finds the chapter a page belongs to', () => {

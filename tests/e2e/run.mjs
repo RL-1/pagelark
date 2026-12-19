@@ -741,6 +741,16 @@ try {
     assert.equal(await a2.locator('.apage').count(), 2, 'the pages of the open chapter only');
   });
 
+  await step('the preview shows that chapter\u2019s own paywall when asked', async () => {
+    await a2.click('[data-act=preview-toggle]');
+    const frame = a2.frameLocator('#preview');
+    await frame.locator('.leaf-paywall').waitFor({ timeout: 6000 });
+    assert.match(await frame.locator('.pw-title').innerText(), /Глава закрыта/);
+    assert.match(await frame.locator('.leaf-paywall').innerText(), /Кондуктор/);
+    await a2.click('[data-act=preview-toggle]');
+    await frame.locator('.leaf-page').waitFor({ timeout: 6000 });
+  });
+
   await step('collections: the ones on the site come back, and a new one can be built', async () => {
     await a2.click('[data-act=view-collections]');
     await a2.waitForSelector('.acol');
