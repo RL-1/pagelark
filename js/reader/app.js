@@ -297,9 +297,11 @@ function debutItem(s) {
   const blurb = String(s.description || '').trim();
   return `<li class="debut-item" style="--spot:${spot(s)}">
     <a class="debut-cover" href="${href}" tabindex="-1" aria-hidden="true">${coverHtml(s, 'cover', false)}<span class="cbadge">${esc(t('type.' + storyType(s)))}</span></a>
-    <div class="debut-text">
+    <div class="debut-head">
       <h3 class="debut-title"><a href="${href}" lang="${esc(s.lang)}">${esc(s.title)}</a></h3>
       ${s.author ? `<p class="debut-author">${esc(s.author)}</p>` : ''}
+    </div>
+    <div class="debut-body">
       ${blurb ? `<p class="debut-desc" lang="${esc(s.lang)}">${esc(excerpt(blurb, 180))}</p>` : ''}
       <p class="debut-tags"><span class="pilltag">${esc(t('genre.' + s.genre))}</span><span class="pilltag">${esc(t('langshort.' + s.lang))}</span><span class="pilltag">${esc(t('pages', { n: total }))}</span></p>
       <div class="gauge debut-gauge">
