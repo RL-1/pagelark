@@ -172,6 +172,8 @@ input { caret-color: var(--text); }
 ::placeholder { color: var(--muted); opacity: 1; }
 
 .icon { width: 22px; height: 22px; flex: none; }
+/* the ↗ on anything that goes somewhere */
+.arr { width: 14px; height: 14px; flex: none; opacity: 0.75; }
 .icon-s { width: 17px; height: 17px; flex: none; }
 .icon-xs { width: 13px; height: 13px; flex: none; }
 
@@ -266,7 +268,7 @@ input { caret-color: var(--text); }
   transition: transform 200ms var(--ease-out), background-color 200ms, box-shadow 200ms, color 200ms;
 }
 .btn:active { transform: scale(0.975); }
-.btn .arr { width: 14px; height: 14px; margin-right: -5px; opacity: 0.7; }
+.btn .arr { margin-right: -5px; opacity: 0.7; }
 /* solid: the one primary action */
 .btn-accent { background: var(--solid); color: var(--solid-ink); }
 .btn-accent:hover { background: var(--solid-hover); }

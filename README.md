@@ -14,7 +14,7 @@ npm run dev          # site on http://127.0.0.1:4817, mock GitHub API on :4818
 npm run dev:fixtures # the same, with a demo library of 11 stories served from memory
 ```
 
-The repository ships with an **empty catalog**: readers see an empty shelf until the owner publishes the first story from the admin. `npm run dev:fixtures` replaces `data/` and `media/` with the fixture library from `tests/fixtures/` in memory only; nothing is written to disk, and the fixtures are never published.
+`data/` holds whatever the owner has published from the live admin; a repository with no `data/catalog.json` entries shows an empty shelf. `npm run dev:fixtures` replaces `data/` and `media/` with the fixture library from `tests/fixtures/` in memory only; nothing is written to disk, and the fixtures are never published. The tests and the screenshots serve three sites from those fixtures — an empty catalog, one story, and the full library of eleven — so neither depends on what has been published.
 
 - Reader: <http://127.0.0.1:4817/>
 - Admin: <http://127.0.0.1:4817/admin/>
@@ -29,9 +29,12 @@ Any static server works for the reader alone (`npx serve .`, `python3 -m http.se
 npm test             # unit tests: paywall, progress, purchases, catalog, page format,
                      # site build, publish diff/commit against the mock, i18n, backups
 npm run e2e          # real browser: read free pages, hit the paywall, test-buy, continue;
-                     # admin: create a story, add pages and an image, publish to the mock
-npm run screens      # screenshots (empty site and fixture library, 390/360/1280, dark and light)
-                     # into ~/Downloads/claude-2026-12-19/pagelark-v3 (or a given folder)
+                     # one-story site: the whole-story shelf and the drawn placeholder cover;
+                     # admin: create a story, add pages and an image, publish to the mock,
+                     # readiness, empty pages and the phone's one-pane-at-a-time layout
+npm run screens      # screenshots (empty, one story and the fixture library; the workshop in
+                     # both themes and both languages; 390/360/1280) into
+                     # ~/Downloads/claude-2026-12-20/pagelark-v4 (or a given folder)
 ```
 
 The browser tests use `playwright-core` with an already installed Chromium. If none is found, set `PLAYWRIGHT_CHROMIUM=/path/to/chrome` or run `npx playwright install chromium`.
@@ -41,7 +44,7 @@ The browser tests use `playwright-core` with an already installed Chromium. If n
 ```
 index.html            reader (home shelves, catalog with filters, title page, reader, paywall, library)
 admin/index.html      the workshop (admin)
-css/                  base.css (tokens, shared parts), reader.css, admin.css
+css/                  base.css (tokens, dot gauge, placeholder cover, buttons), reader.css, admin.css
 js/core/              shared logic without DOM: paywall, progress, payments, catalog,
                       page text format, site build, publish (GitHub Git Data API), zip, i18n
 js/reader/app.js      reader UI
@@ -66,6 +69,8 @@ Page text is plain text with a few marks:
 - `**bold**`, `*italic*`
 - `* * *` on its own line: scene break
 
+A story with no cover picture is not left blank: the reader and the admin draw one from the story's own colour, the house dot field and the title's initials.
+
 Each story also has a **type** (Рассказ, Повесть or Роман, shown as a badge on its cover), a **«В Популярном»** checkbox that puts it on the home page's Popular shelf, and a first-publish date kept automatically; the New shelf sorts by it and the Updated shelf shows stories edited at least a day after that.
 
 `freeUntil` is the number of free pages. `freeUntil: 4` means pages 1–4 are free and the paywall stands before page 5. A price of 0, or `freeUntil` equal to the page count, makes the story free.
@@ -78,7 +83,7 @@ The **Опубликовать** button:
 2. reads the branch and its file tree from GitHub and compares by git blob hash, so only changed files are uploaded;
 3. uploads the changed files as blobs, builds one tree (with deletions for stories that were unpublished or removed), creates **one commit** and moves the branch to it.
 
-Only `data/` and `media/` are ever touched. The site code itself (HTML, CSS, JS) is pushed once with git, see below. If somebody else pushes to the branch in the middle of a publish, the branch update is refused and the admin asks you to check again; nothing is overwritten.
+Before you publish, the workshop shows every story that will appear with its cover, page count and free/paid gauge, and warns about pages with nothing written on them — a warning, never a block. Only `data/` and `media/` are ever touched. The site code itself (HTML, CSS, JS) is pushed once with git, see below. If somebody else pushes to the branch in the middle of a publish, the branch update is refused and the admin asks you to check again; nothing is overwritten.
 
 **Загрузить с сайта** reads the published catalog, stories and images back into the admin. Use it to move work to another browser or computer (drafts are not on the site; move those with **Резервная копия**, a JSON or ZIP file of the whole library including drafts and images).
 
@@ -115,6 +120,12 @@ The payment code already sits behind a small provider interface (`js/core/paymen
 3. **Telegram Stars / app-store purchases**, if the stories later move into a Mini App or a native app: the same split applies, with the platform's payment confirmation checked server-side.
 
 In every option the publish step would write only the free pages to the public site and send the paid pages to the private store.
+
+## The workshop
+
+Each story carries a **readiness** card: title, author, description, cover, pages with text and status, with the paywall position beside them. Each missing item is a link to the field that needs it. Separately, the dot meter beside every story in the rail shows one dot per page — filled where something is written, a hollow ring where the page is empty, hatched where it sits behind the paywall.
+
+The workshop has its own theme and language, chosen from the globe button in its top bar and kept in that browser. On a phone the story list and the editor take turns, with «Все истории» to go back.
 
 ## Languages
 

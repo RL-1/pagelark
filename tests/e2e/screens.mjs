@@ -1,18 +1,26 @@
 // Captures the review screenshots. Run: npm run screens  [-- <output dir>]
-// "live" shots use the real, empty site; the rest use the fixture library from tests/fixtures.
+// Three sites, all served from fixtures so the shots never depend on what has
+// been published into data/: an empty catalog, the one story the live site is
+// really down to, and the full demo library.
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { launch } from './browser.mjs';
-import { startStatic } from '../../dev/server.mjs';
-import { fixtureSiteFiles } from '../fixtures/library.mjs';
+import { startStatic, repoFiles } from '../../dev/server.mjs';
+import { createMockGitHub } from '../../dev/mock-github.mjs';
+import { fixtureSiteFiles, emptySiteFiles, sparseSiteFiles } from '../fixtures/library.mjs';
 
-const OUT = process.argv[2] || join(homedir(), 'Downloads/claude-2026-12-19/pagelark-v3');
+const OUT = process.argv[2] || join(homedir(), 'Downloads/claude-2026-12-20/pagelark-v4');
 mkdirSync(OUT, { recursive: true });
-const live = await startStatic(0);
+const blank = await emptySiteFiles();
+const live = await startStatic(0, undefined, { overlay: blank });
 const LIVE = `http://127.0.0.1:${live.address().port}`;
+const one = await startStatic(0, undefined, { overlay: await sparseSiteFiles() });
+const ONE = `http://127.0.0.1:${one.address().port}`;
 const fx = await startStatic(0, undefined, { overlay: await fixtureSiteFiles() });
 const FX = `http://127.0.0.1:${fx.address().port}`;
+const mock = createMockGitHub({ owner: 'owner', repo: 'pagelark', files: await repoFiles(undefined, blank), log: () => {} });
+const MOCK = `http://127.0.0.1:${await mock.listen(0)}`;
 const browser = await launch();
 const errors = [];
 const shot = (p, name, opts = {}) => p.screenshot({ path: join(OUT, name + '.png'), ...opts }).then(() => console.log('saved', name));
@@ -46,12 +54,17 @@ try {
     }
     await ctx.close();
   }
-  {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2, locale: 'ru-RU' });
+  /* ---------- the sparse site: one story, no cover art ---------- */
+  for (const [w, theme] of [[390, 'dark'], [390, 'light'], [360, 'dark'], [1280, 'dark'], [1280, 'light']]) {
+    const ctx = await ctxFor(w, theme);
     const p = await page(ctx);
-    await go(p, LIVE + '/admin/', 900);
-    await p.click('[data-act=load-site]'); await settle(p, 400);
-    await shot(p, '04-live-admin-empty-load-from-site-1280');
+    await go(p, ONE + '/', 800);
+    await shot(p, `05-one-home-${w}-${theme}`, { fullPage: true });
+    if (w === 390 && theme === 'dark') {
+      await go(p, ONE + '/#/catalog'); await shot(p, '06-one-catalog-390-dark');
+      await go(p, ONE + '/#/s/sorok-vosmaya-zima'); await shot(p, '07-one-story-390-dark', { fullPage: true });
+      await go(p, ONE + '/#/r/sorok-vosmaya-zima/1', 800); await shot(p, '08-one-reader-390-dark');
+    }
     await ctx.close();
   }
 
@@ -148,21 +161,86 @@ try {
     }
     await ctx.close();
   }
+  /* ---------- the workshop ---------- */
+  const adminCtx = async (width, { locale = 'ru-RU', theme = 'dark', lang } = {}) => {
+    const phone = width < 800;
+    const ctx = await browser.newContext({ viewport: { width, height: phone ? 860 : 900 }, isMobile: phone, hasTouch: phone, deviceScaleFactor: 2, locale });
+    await ctx.addInitScript(([th, l]) => {
+      localStorage.setItem('pagelark:admin-view', JSON.stringify({ theme: th, preview: true }));
+      if (l) localStorage.setItem('pagelark:admin-lang', l);
+    }, [theme, lang]);
+    return ctx;
+  };
+
+  // first run: no stories anywhere
   {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2, locale: 'ru-RU' });
+    const ctx = await adminCtx(1280);
     const p = await page(ctx);
-    await go(p, FX + '/admin/', 300);
-    await p.waitForSelector('.sitem img'); await settle(p, 1200);
-    await shot(p, '50-admin-details-type-featured-1280');
-    await p.click('[data-tab=pages]'); await p.click('[data-page="3"]'); await settle(p, 900);
-    await shot(p, '51-admin-page-editor-1280');
-    await p.click('[data-act=preview-toggle]'); await settle(p, 900);
-    await shot(p, '52-admin-preview-paywall-1280');
+    await go(p, LIVE + '/admin/', 900);
+    await shot(p, '50-admin-first-run-1280');
+    await ctx.close();
+  }
+  // the story the owner really wrote: readiness, empty pages, publishing
+  for (const theme of ['dark', 'light']) {
+    const ctx = await adminCtx(1280, { theme });
+    const p = await page(ctx);
+    await go(p, ONE + '/admin/', 1200);
+    await shot(p, `51-admin-readiness-1280-${theme}`);
+    await p.click('[data-go=pages]'); await settle(p, 900);
+    await shot(p, `52-admin-empty-page-1280-${theme}`);
+    await p.click('[data-act=view-publish]'); await settle(p, 600);
+    await shot(p, `53-admin-publish-1280-${theme}`, { fullPage: true });
+    if (theme === 'dark') {
+      await p.fill('[name=owner]', 'owner');
+      await p.fill('[name=repo]', 'pagelark');
+      await p.fill('[name=branch]', 'main');
+      await p.fill('[name=token]', 'local-test-token');
+      await p.evaluate(() => { document.querySelector('.aadv').open = true; });
+      await p.fill('[name=apiBase]', MOCK);
+      await p.click('[data-act=pub-check]');
+      await p.waitForSelector('.adiff'); await settle(p, 400);
+      await shot(p, '54-admin-publish-diff-1280', { fullPage: true });
+      await p.click('[data-act=pub-go]');
+      await p.waitForSelector('.adone', { timeout: 15000 }); await settle(p, 500);
+      await shot(p, '55-admin-published-1280', { fullPage: true });
+    }
+    await ctx.close();
+  }
+  // the full library, and the Ukrainian workshop
+  for (const [lang, name] of [[undefined, 'ru'], ['uk', 'uk']]) {
+    const ctx = await adminCtx(1280, { locale: lang === 'uk' ? 'uk-UA' : 'ru-RU', lang });
+    const p = await page(ctx);
+    await go(p, FX + '/admin/', 400);
+    await p.waitForSelector('.sitem img'); await settle(p, 1300);
+    await shot(p, `56-admin-details-1280-${name}`);
+    await p.click('[data-tab=pages]'); await p.click('[data-page="3"]'); await settle(p, 1000);
+    await shot(p, `57-admin-page-editor-1280-${name}`);
+    if (name === 'ru') {
+      await p.click('[data-act=preview-toggle]'); await settle(p, 900);
+      await shot(p, '58-admin-preview-paywall-1280');
+    }
+    await ctx.close();
+  }
+  // a phone: the library, then the editor
+  for (const w of [390, 360]) {
+    const ctx = await adminCtx(w);
+    const p = await page(ctx);
+    await go(p, ONE + '/admin/', 1200);
+    await shot(p, `59-admin-editor-${w}`, { fullPage: true });
+    await p.click('[data-act=to-list]'); await settle(p, 300);
+    await shot(p, `60-admin-library-${w}`);
+    if (w === 390) {
+      await p.click('.sitem'); await settle(p, 500);
+      await p.click('[data-tab=pages]'); await settle(p, 600);
+      await shot(p, '61-admin-pages-390', { fullPage: true });
+    }
     await ctx.close();
   }
   if (errors.length) { console.log('page errors:', errors); process.exitCode = 1; }
 } finally {
   await browser.close();
+  await mock.close();
   live.close();
+  one.close();
   fx.close();
 }

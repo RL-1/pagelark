@@ -22,6 +22,9 @@ colors:
   ember: "#ff7a3d"
   ember-text: "#ff9254"
   ember-ink: "#1a0a03"
+  danger: "#ff6f61"
+  light-danger: "#a3241a"
+  sepia-danger: "#99281c"
   scrim: "rgba(8, 8, 9, 0.74)"
   focus: "#7fb4ff"
   page: "#0f0f10"
@@ -62,29 +65,6 @@ colors:
   sepia-page-ink: "#352614"
   sepia-page-muted: "#6b5842"
   spot: "#c4583a"
-  admin-bg: "#edebe7"
-  admin-panel: "#ffffff"
-  admin-line: "#e0ded8"
-  admin-line-2: "#c9c6be"
-  admin-ink: "#16161a"
-  admin-muted: "#56545a"
-  admin-hover: "#f5f3f0"
-  admin-danger: "#a02a2a"
-  admin-add-bg: "#dff2e6"
-  admin-add-ink: "#1b5e37"
-  admin-update-bg: "#fdf0d6"
-  admin-update-ink: "#8a5a12"
-  admin-delete-bg: "#fbe3df"
-  admin-delete-ink: "#7c2318"
-  admin-note-bg: "#fdf3df"
-  admin-note-ink: "#5b3a07"
-  admin-note-ink-2: "#6b4a07"
-  admin-done-bg: "#e6f1df"
-  admin-done-ink: "#24501a"
-  admin-ok-bg: "#e1efdc"
-  admin-ok-ink: "#2c5a1e"
-  admin-ok-2: "#2c7a3a"
-  admin-draft-ink: "#574d55"
 typography:
   display:
     fontFamily: "Onest, -apple-system, sans-serif"
@@ -237,6 +217,20 @@ typography:
     fontFamily: "Onest, -apple-system, sans-serif"
     fontSize: "11px"
     fontWeight: 600
+  page-title-sm:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "23px"
+    fontWeight: 600
+    letterSpacing: "-0.04em"
+  debut-title:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "21px / 28px from 760px"
+    fontWeight: 600
+    letterSpacing: "-0.025em"
+  mono:
+    fontFamily: "ui-monospace, 'SF Mono', Menlo, monospace"
+    fontSize: "12.5-14px"
+    note: "paths, slugs, repository names and the token field in the workshop only
   reading:
     fontFamily: "Literata, Georgia, serif"
     fontSize: "16-24px, set by the reader (default 18px)"
@@ -247,21 +241,17 @@ typography:
     lineHeight: 1.68
 rounded:
   focus: "4px"
+  thumb: "5px"
   hit-cover: "7px"
   sm: "10px"
+  field: "14px"
   cover: "14px"
   md: "16px"
   lg: "22px"
   xl: "28px"
   pill: "999px"
-  admin-hairline: "2px"
-  admin-thumb: "3px"
-  admin-card: "6px"
-  admin-chip: "8px"
-  admin-field: "9px"
-  admin-panel: "12px"
-  admin-phone-inner: "27px"
-  admin-phone: "36px"
+  phone: "38px"
+  phone-inner: "30px"
 spacing:
   gutter: "18px / 28px from 760px"
   max-width: "1180px"
@@ -301,6 +291,21 @@ components:
     backgroundColor: "{colors.pale}"
     textColor: "{colors.pale-ink}"
     rounded: "{rounded.xl}"
+  field:
+    backgroundColor: "{colors.surface}"
+    border: "inset 1px {colors.line}"
+    rounded: "{rounded.field}"
+    height: "46px"
+    focus: "inset 2px {colors.focus}"
+  switch:
+    trackOff: "{colors.surface-3}"
+    trackOn: "{colors.solid}"
+    rounded: "{rounded.pill}"
+    height: "28px"
+  cover-blank:
+    background: "{colors.spot} at 88%→34% black, plus the dot field"
+    textColor: "rgba(255, 255, 255, 0.95)"
+    note: "sized in container units; initials in Literata"
   meter-dot-on:
     backgroundColor: "currentColor"
   meter-dot-off:
@@ -323,6 +328,8 @@ Three ideas carry the identity.
 
 Each story still owns a spot colour (`--spot`, set by the admin). It colours only that story's drop cap and scene breaks in the reader, and the placeholder cover when a story has no art.
 
+One more colour exists and lives only in the workshop: `--danger`, for a problem that blocks publishing and for the control that destroys something. It never appears on the reader.
+
 ## Colours
 
 Dark is the default for everyone (no `prefers-color-scheme` guessing); light and sepia are a choice in the language and theme menu or in the reader settings. All three themes share the structure below; only the values change.
@@ -333,7 +340,7 @@ Dark is the default for everyone (no `prefers-color-scheme` guessing); light and
 - **Solid**: the primary pill — `solid` / `solid-ink`, the ground's opposite in each theme.
 - **Ember**: money and the lock, never decoration. `ember-text` is the variant that passes 4.5:1 for small text in each theme.
 - **Scrim**: the near-black pill behind the type badge on cover art, the same in every theme, so badges stay legible on any cover.
-- **Reading page**: `page` / `page-ink`, picked in the reader settings (night, white or sepia paper).
+- **Reading page**: `page` / `page-ink`, picked in the reader settings (night, white or sepia paper). The workshop's writing area uses the same pair, so the owner types on the paper the reader will read.
 
 ## Typography
 
@@ -371,12 +378,14 @@ A gauge is always paired with words (`.gauge-legend`: "4 бесплатно" on 
 
 ## Components
 
+- **Placeholder cover**: a story with no art still gets a deliberate cover — its own spot colour graded from 88% to 34% black, the house dot field over the top two thirds, the initials in Literata (one letter per word, two at most; a title of three characters or fewer is kept whole) and the lark mark at the foot. Everything inside is sized in container units (`cqw`), so one piece of markup serves a 34px list thumb and a 250px cover; under 72px the mark drops out and the letters grow. It is used by the reader and by the workshop.
 - **Cover card**: 2:3 cover, 14px radius, soft offset shadow; the type badge is a scrim pill at the top left; a 3px white progress line along the bottom when the reader has started it. Below the cover: the free gauge and its word, then the title, then genre · language.
 - **Buttons**: 54px, full pill. `btn-accent` is solid (the ground's opposite), `btn-quiet` is a 1px outline, and inside `.on-pale` both invert. A link that goes somewhere carries the ↗ glyph (`arrow-out`). Press shrinks to 0.975.
 - **Chips and tags**: 38px pills for filters (selected = solid), 32px `pilltag` for genres, languages and story tags.
 - **Paywall**: a pale card inside the reading page — the dimmed cover with an Ember lock, the heading, the sentence, the gauge, the price as a big numeral, the solid Buy pill, the test-mode tag and its note. After a test purchase the shackle lifts, the cover brightens and the lock fades, then the page turns. This is the one authored motion moment.
 - **Test-mode tag**: an outlined pill with an Ember dot, shown wherever a price appears and in the footer.
 - **Footer band**: four icon + two-line items in one `surface` card (free start, test payments, three languages, three themes), then the mark, one sentence and the test-mode tag.
+- **Debut shelf**: a catalog of three stories or fewer does not use shelf strips — a strip holding one card reads as a mistake. Each story gets a `surface` card at `xl`: the cover at 124px (190px from 760px), the title in Literata, the author, three lines of blurb, pill tags, the free/paid gauge and the two pills. This is the shape the live site is in today.
 - **Empty shelf**: a line drawing of a shelf with three dashed outlines and the lark mark, the bold headline and one sentence. No buttons, and never a link to the admin.
 
 ## Depth and motion
@@ -395,6 +404,15 @@ Covers and pale cards carry a soft offset shadow; popovers and sheets a larger o
 - **Don't** use emoji or Unicode characters as icons; take them from `assets/icons.svg`.
 - **Don't** copy any real catalog's name, logo, colours, illustrations or copy.
 
-## The admin
+## The workshop (admin)
 
-The workshop is a light work table under the same ink top bar, with Ember on the one action that matters, Publish. It inherits `base.css` — pills, sheets, toasts and the type ramp — at lower volume, and keeps its own light tokens (`--a-*`). It is an Operate surface: density and plain labels outrank expression.
+The workshop is the same world as the reader, at lower volume. It is an **Operate** surface: density, plain labels and familiar controls come before expression, and the craft shows in the details.
+
+- **Ground and tone.** Ink `bg`, cards and fields one tone above it, no borders; `surface-2` for the selected row. It carries no palette of its own — every colour comes from `base.css`, so the theme chosen in the workshop's own top bar (dark, light or sepia) dresses the whole tool, and the preview phone with it.
+- **Controls.** 46px fields on `surface` with a 1px inset line and a 2px `focus` ring; selects are pills with the house chevron instead of the platform arrow; a number carries its unit inside the field on the right (the currency glyph in Ember for a price, «страниц» for the free count); a switch replaces the default checkbox; the accent is a row of round swatches plus a colour well. Buttons are the house pills — solid for Publish and for the first story, outlined for everything else, ghost for the top bar.
+- **Readiness, not a nag.** Every story shows one card: six checks (title, author, description, cover, pages with text, status) as a dot row and a count, each missing one a link that jumps to the field that needs it, plus the paywall position as a fact in Ember. Nothing here blocks publishing; `validateStory` still owns what does, and that appears as one `danger`-tinted band above the tabs.
+- **The page meter.** The dot gauge counts pages in the workshop too, with one more state: a filled dot is a page with text, a **hollow ring is a page with nothing on it**, and hatched is behind the paywall (an empty paid page is an Ember ring). It runs in the story rail, in the publish list, and the same empty-page count appears under the page list and as a warning before publishing — which never blocks it.
+- **Writing.** The page editor writes on the reader's own paper (`page` / `page-ink`) in Literata at the reader's measure (36em), with pill formatting controls above and the word count on the right. The picture slot is a drop zone that also takes a dropped file on the cover. Pages reorder by drag or by the arrow buttons, and the paid boundary shows in the page list as the one **pale** strip — the same meaning it carries on the reader.
+- **Publishing** says plainly what will appear: each published story as a row with its cover, page count and free/paid gauge, then the diff, then the steps. After the commit lands, the card gives the wait («за минуту-две»), the site link and a link straight to each story.
+- **At 390.** The rail and the editor are one pane at a time, with «Все истории» to go back; the top bar keeps the mark, three icon buttons and the Publish pill. Nothing overflows at 360.
+- **Empty states.** No stories at all: the drawn shelf, a line about what the workshop is for, and one solid pill. The rail says the same thing in one sentence.

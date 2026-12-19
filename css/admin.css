@@ -369,7 +369,7 @@ body { background: var(--bg); color: var(--text); }
 
 /* ---------- Empty library and first run ---------- */
 
-.aempty { display: grid; justify-items: start; gap: 18px; max-width: 48ch; padding: 40px 0 0; }
+.aempty { display: grid; justify-items: start; gap: 18px; max-width: 48ch; padding: min(9vh, 70px) 0 0; }
 .aempty-art { width: min(260px, 70%); height: auto; color: var(--line-2); }
 .aempty-art .aempty-lark { color: var(--text); }
 .aempty h2 { margin: 0; font: 600 clamp(25px, 6vw, 30px)/1.1 var(--sans); letter-spacing: -0.04em; text-wrap: balance; }
