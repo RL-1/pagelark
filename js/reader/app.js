@@ -708,8 +708,8 @@ function chapterList(s) {
         <div class="chbody">
           ${open && ch.pageCount
             ? `<ol class="plist">${pageRows(s, ch, { gate: false, acc })}</ol>`
-            : !open ? `<p class="chbody-note">${esc(t('story.paidHint'))}</p>` : `<p class="chbody-note">${esc(t('chapter.pagesList'))}</p>`}
-          <a class="btn btn-quiet btn-sm chbody-go" href="#/r/${encodeURIComponent(s.slug)}/${resume}">${esc(open ? (here && readUpTo > ch.first ? t('story.continue', { n: resume }) : t('chapter.start')) : t('paywall.unlockChapter'))}${arrow()}</a>
+            : `<p class="chbody-note">${esc(open ? t('chapter.empty') : t('story.paidHint'))}</p>`}
+          ${open && !ch.pageCount ? '' : `<a class="btn btn-quiet btn-sm chbody-go" href="#/r/${encodeURIComponent(s.slug)}/${resume}">${esc(open ? (here && readUpTo > ch.first ? t('story.continue', { n: resume }) : t('chapter.start')) : t('paywall.unlockChapter'))}${arrow()}</a>`}
         </div>
       </details>
     </li>`;
