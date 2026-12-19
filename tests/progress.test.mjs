@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createProgressStore, createPrefs } from '../js/core/progress.js';
-import { createPurchaseStore, TestPaymentProvider, buyStory } from '../js/core/payments.js';
+import { createPurchaseStore, TestPaymentProvider, buyCoins, buyStory } from '../js/core/payments.js';
+import { createWallet } from '../js/core/wallet.js';
 
 function fakeStorage() {
   const m = new Map();
@@ -15,12 +16,22 @@ test('remembers the page per story and lists most recent first', () => {
   p.set('a', 3, 12);
   now = 2000;
   p.set('b', 1, 5);
-  assert.deepEqual(p.get('a'), { page: 3, total: 12, updatedAt: 1000 });
+  assert.deepEqual(p.get('a'), { page: 3, total: 12, updatedAt: 1000, chapter: null, chapters: null });
   assert.deepEqual(p.all().map((e) => e.slug), ['b', 'a']);
   now = 3000;
   p.set('a', 4);
   assert.equal(p.get('a').total, 12, 'total is kept when not passed');
   assert.deepEqual(p.all().map((e) => e.slug), ['a', 'b']);
+});
+
+test('the chapter a page was in is remembered with it', () => {
+  const p = createProgressStore(fakeStorage());
+  p.set('a', 5, 12, { chapter: 2, chapters: 4 });
+  assert.deepEqual(p.get('a').chapter, 2);
+  assert.deepEqual(p.get('a').chapters, 4);
+  assert.equal(p.all()[0].chapter, 2);
+  p.set('a', 6, 12);
+  assert.equal(p.get('a').chapter, null, 'a page with no chapter said clears it');
 });
 
 test('clamps to the story length and to zero', () => {
@@ -60,31 +71,49 @@ test('prefs merge', () => {
   assert.deepEqual(pr.get(), { theme: 'dark', font: 20 });
 });
 
-test('test purchase: confirm unlocks and is stored; cancel stores nothing', async () => {
-  const s = fakeStorage();
-  const store = createPurchaseStore(s);
-  const story = { slug: 'tale', title: 'Tale', price: 49, currency: 'star' };
-  const no = new TestPaymentProvider({ confirm: async () => false });
-  assert.equal((await buyStory({ provider: no, store, story })).status, 'cancelled');
-  assert.equal(store.has('tale'), false);
-  const yes = new TestPaymentProvider({ confirm: async () => true, now: () => 42 });
-  const r = await buyStory({ provider: yes, store, story });
+test('a whole-story purchase spends coins and is remembered', () => {
+  const st = fakeStorage();
+  const store = createPurchaseStore(st);
+  const wallet = createWallet(st, { now: () => 42 });
+  const story = { slug: 'tale', title: 'Tale', price: 49 };
+  assert.deepEqual(buyStory({ wallet, store, story }), { status: 'short', need: 49, price: 49, balance: 0 });
+  assert.equal(store.has('tale'), false, 'nothing is given away on credit');
+  wallet.topUp(50);
+  const r = buyStory({ wallet, store, story });
   assert.equal(r.status, 'paid');
   assert.equal(r.receipt.test, true);
-  assert.equal(r.receipt.provider, 'test');
-  assert.match(r.receipt.id, /^test_/);
+  assert.match(r.receipt.id, /^story_/);
+  assert.equal(wallet.balance(), 1);
   assert.equal(store.has('tale'), true);
-  assert.equal(createPurchaseStore(s).get('tale').at, 42, 'persisted');
-  const again = await buyStory({ provider: yes, store, story });
-  assert.equal(again.already, true, 'no double purchase');
+  assert.equal(createPurchaseStore(st).get('tale').price, 49, 'persisted');
+  assert.equal(buyStory({ wallet, store, story }).status, 'already', 'no double purchase');
+  assert.equal(wallet.balance(), 1, 'and no second charge');
   store.clear();
   assert.equal(store.has('tale'), false);
 });
 
-test('a provider error is reported as failed, not paid', async () => {
-  const store = createPurchaseStore(fakeStorage());
+test('buying a pack of coins goes through the payment provider; a cancel adds nothing', async () => {
+  const st = fakeStorage();
+  const wallet = createWallet(st);
+  const no = new TestPaymentProvider({ confirm: async () => false });
+  assert.equal((await buyCoins({ provider: no, wallet, coins: 150 })).status, 'cancelled');
+  assert.equal(wallet.balance(), 0);
+  const yes = new TestPaymentProvider({ confirm: async () => true, now: () => 7 });
+  const r = await buyCoins({ provider: yes, wallet, coins: 150 });
+  assert.equal(r.status, 'paid');
+  assert.equal(r.receipt.coins, 150);
+  assert.equal(r.receipt.sku, 'coins-150');
+  assert.equal(r.receipt.test, true);
+  assert.equal(wallet.balance(), 150);
+  assert.equal(wallet.history()[0].kind, 'topup');
+  assert.equal(wallet.history()[0].delta, 150);
+  assert.equal((await buyCoins({ provider: yes, wallet, coins: 0 })).status, 'failed');
+});
+
+test('a provider error is reported as failed, and no coins appear', async () => {
+  const wallet = createWallet(fakeStorage());
   const bad = new TestPaymentProvider({ confirm: async () => { throw new Error('boom'); } });
-  const r = await buyStory({ provider: bad, store, story: { slug: 'x', price: 1 } });
+  const r = await buyCoins({ provider: bad, wallet, coins: 50 });
   assert.equal(r.status, 'failed');
-  assert.equal(store.has('x'), false);
+  assert.equal(wallet.balance(), 0);
 });

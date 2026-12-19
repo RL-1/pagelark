@@ -63,12 +63,15 @@ export function blankCoverHtml(story, cls = 'cover') {
   </span>`;
 }
 
-export function priceHtml(t, price, currency = 'star') {
-  const word = t(currency === 'coin' ? 'coins' : 'stars', { n: price });
-  return `<span class="price" aria-label="${esc(word)}"><span aria-hidden="true">${price}</span>${icon(currency === 'coin' ? 'coin' : 'star', 'icon-s')}</span>`;
+/* Prices are in coins — the one currency the wallet holds. A story published
+   before the wallet existed may still carry currency: 'star' in its file; it is
+   read as the same number of coins, so the glyph never disagrees with the wallet. */
+export function priceHtml(t, price) {
+  const word = t('coins', { n: price });
+  return `<span class="price" aria-label="${esc(word)}"><span aria-hidden="true">${price}</span>${icon('coin', 'icon-s')}</span>`;
 }
-export function priceText(t, price, currency = 'star') {
-  return t(currency === 'coin' ? 'coins' : 'stars', { n: price });
+export function priceText(t, price) {
+  return t('coins', { n: price });
 }
 
 let toastTimer;

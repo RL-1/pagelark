@@ -1,15 +1,20 @@
 // Catalog building and filtering. Pure, shared by the reader, the admin and tests.
 
-import { freePages, pageCount, isPaidStory } from './paywall.js';
+import { freePages, pageCount, isPaidStory, chapterCount, freeChapterCount, chapterPriceOf } from './paywall.js';
+import { hasChapters, chaptersOf } from './chapters.js';
 
 export const GENRES = ['romance', 'drama', 'fantasy', 'mystery', 'other'];
 /** The type badge on a cover: how long the story is, the way a bookshop would shelve it. */
 export const TYPES = ['story', 'novella', 'novel'];
+/** Whether the serial is still growing. The admin sets it; nothing guesses. */
+export const COMPLETIONS = ['ongoing', 'complete'];
 export const SORTS = ['shelf', 'new', 'updated', 'free', 'title'];
 /** "Free pages" filter steps: at least this many free pages; 'all' = the whole story is free. */
 export const FREE_STEPS = ['3', '5', 'all'];
 export const LANGS = ['ru', 'uk', 'en'];
-export const CURRENCIES = ['star', 'coin'];
+export const CURRENCIES = ['coin'];
+/** The catalog and story-file format version these functions write. */
+export const CATALOG_VERSION = 2;
 
 const TRANSLIT = {
   а: 'a', б: 'b', в: 'v', г: 'g', ґ: 'g', д: 'd', е: 'e', ё: 'e', є: 'ye', ж: 'zh', з: 'z', и: 'i', і: 'i', ї: 'yi',
@@ -35,6 +40,8 @@ export function slugify(text) {
 
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+export const completionOf = (s) => (COMPLETIONS.includes(s?.completion) ? s.completion : 'ongoing');
+
 /** Problems that block publishing a story. Codes map to i18n keys `valid.<code>`. */
 export function validateStory(story, others = []) {
   const errors = [];
@@ -45,59 +52,112 @@ export function validateStory(story, others = []) {
   if (!pageCount(story)) errors.push('pages');
   const price = Number(story.price);
   if (!Number.isFinite(price) || price < 0) errors.push('price');
-  const fu = Number(story.freeUntil);
-  if (!Number.isInteger(fu) || fu < 0 || fu > pageCount(story)) errors.push('freeUntil');
+  if (hasChapters(story)) {
+    const ids = story.chapters.map((c) => String(c.id || ''));
+    if (ids.some((x) => !x) || new Set(ids).size !== ids.length) errors.push('chapterIds');
+  } else {
+    const fu = Number(story.freeUntil);
+    if (!Number.isInteger(fu) || fu < 0 || fu > pageCount(story)) errors.push('freeUntil');
+  }
   return errors;
 }
 
-/** The public JSON for one story (what data/stories/<slug>.json holds). */
+const pageFile = (p) => ({ text: p?.text || '', image: p?.image || '', alt: p?.alt || '' });
+
+/**
+ * The public JSON for one story (what data/stories/<slug>.json holds).
+ *
+ * A story with chapters publishes them. A story without any publishes exactly the
+ * shape it always had — a flat `pages` array and `freeUntil` — so stories written
+ * before chapters existed keep their file, and the reader reads both.
+ */
 export function storyFile(story) {
-  return {
+  const out = {
     slug: story.slug,
     title: story.title,
     author: story.author || '',
     lang: story.lang,
     genre: story.genre,
     type: TYPES.includes(story.type) ? story.type : 'story',
+    completion: completionOf(story),
     featured: Boolean(story.featured),
     tags: story.tags || [],
     description: story.description || '',
     cover: story.cover || '',
     accent: story.accent || '',
     price: Number(story.price) || 0,
-    currency: story.currency || 'star',
-    freeUntil: freePages(story),
+    currency: 'coin',
     createdAt: story.createdAt || story.updatedAt || 0,
     updatedAt: story.updatedAt || 0,
-    pages: (story.pages || []).map((p) => ({ text: p.text || '', image: p.image || '', alt: p.alt || '' })),
   };
+  if (hasChapters(story)) {
+    out.chapters = story.chapters.map((c, i) => ({
+      id: String(c.id || `c${i + 1}`),
+      title: String(c.title || ''),
+      free: c.free === true || !(Number(c.price) > 0),
+      price: c.free === true ? 0 : Math.max(0, Math.floor(Number(c.price) || 0)),
+      pages: (c.pages || []).map(pageFile),
+    }));
+  } else {
+    out.freeUntil = freePages(story);
+    out.pages = (story.pages || []).map(pageFile);
+  }
+  return out;
 }
 
 export function catalogEntry(story) {
   const f = storyFile(story);
   delete f.pages;
-  return { ...f, pageCount: pageCount(story), order: story.order ?? 0 };
+  delete f.chapters;
+  return {
+    ...f,
+    pageCount: pageCount(story),
+    freeUntil: freePages(story),
+    chapterCount: chapterCount(story),
+    freeChapters: freeChapterCount(story),
+    chapterPrice: chapterPriceOf(story),
+    order: story.order ?? 0,
+  };
+}
+
+/** A collection the admin curated: a name and the stories it holds, in order. */
+export function collectionFile(collection, bySlug) {
+  const slugs = (collection.slugs || []).filter((s) => bySlug.has(s));
+  return { id: String(collection.id || ''), title: String(collection.title || ''), note: String(collection.note || ''), slugs };
 }
 
 /** Only published stories, ordered by the admin's order then newest first. */
-export function buildCatalog(stories, { now = Date.now(), siteTitle = 'Pagelark' } = {}) {
+export function buildCatalog(stories, { now = Date.now(), siteTitle = 'Pagelark', collections = [] } = {}) {
   const entries = stories
     .filter((s) => s.status === 'published')
     .map(catalogEntry)
     .sort((a, b) => a.order - b.order || b.updatedAt - a.updatedAt || a.slug.localeCompare(b.slug));
-  return { format: 'pagelark-catalog', version: 1, site: { title: siteTitle }, generatedAt: now, stories: entries };
+  const bySlug = new Map(entries.map((e) => [e.slug, e]));
+  const cols = [...collections]
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map((c) => collectionFile(c, bySlug))
+    .filter((c) => c.id && c.title.trim() && c.slugs.length);
+  return {
+    format: 'pagelark-catalog',
+    version: CATALOG_VERSION,
+    site: { title: siteTitle },
+    generatedAt: now,
+    collections: cols,
+    stories: entries,
+  };
 }
 
 function norm(s) {
   return String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ё/g, 'е');
 }
 
-export function filterCatalog(entries, { q = '', genre = '', lang = '', type = '', free = '' } = {}) {
+export function filterCatalog(entries, { q = '', genre = '', lang = '', type = '', free = '', completion = '' } = {}) {
   const terms = norm(q).split(/\s+/).filter(Boolean);
   return entries.filter((e) => {
     if (genre && e.genre !== genre) return false;
     if (lang && e.lang !== lang) return false;
     if (type && (e.type || 'story') !== type) return false;
+    if (completion && completionOf(e) !== completion) return false;
     if (free === 'all' && isPaidStory(e)) return false;
     if (free && free !== 'all' && isPaidStory(e) && freePages(e) < Number(free)) return false;
     if (!terms.length) return true;
@@ -125,14 +185,19 @@ export function sortCatalog(entries, sort = 'shelf') {
 }
 
 /**
- * Rows on the home page, built only from what the admin set (featured, dates, order)
- * and the reader's own progress. Empty rows are left out.
+ * Rows on the home page, built only from what the admin set (collections, featured,
+ * dates, order) and the reader's own progress. Empty rows are left out.
+ * Curated collections come first, because somebody chose what is in them.
  */
-export function homeRows(entries, { reading = [], limit = 12 } = {}) {
+export function homeRows(entries, { reading = [], collections = [], limit = 12 } = {}) {
   const bySlug = new Map(entries.map((e) => [e.slug, e]));
   const rows = [];
   const cont = reading.map((r) => bySlug.get(r.slug)).filter(Boolean);
   if (cont.length) rows.push({ id: 'continue', items: cont.slice(0, limit) });
+  for (const c of collections) {
+    const items = (c.slugs || []).map((s) => bySlug.get(s)).filter(Boolean);
+    if (items.length) rows.push({ id: 'collection', collection: c, items: items.slice(0, limit) });
+  }
   const featured = sortCatalog(entries.filter((e) => e.featured), 'shelf');
   if (featured.length) rows.push({ id: 'popular', items: featured.slice(0, limit) });
   if (entries.length) rows.push({ id: 'new', items: sortCatalog(entries, 'new').slice(0, limit) });
@@ -145,10 +210,33 @@ export function homeRows(entries, { reading = [], limit = 12 } = {}) {
   return rows;
 }
 
+/**
+ * Stories like this one: shared tags first, then the same genre, then the same type.
+ * Overlap only — there is no server here to count readers, so nothing is "recommended".
+ */
+export function similarStories(entries, story, { limit = 6 } = {}) {
+  const tags = new Set((story?.tags || []).map((t) => norm(t)).filter(Boolean));
+  const scored = entries
+    .filter((e) => e.slug !== story?.slug)
+    .map((e) => {
+      const shared = (e.tags || []).filter((t) => tags.has(norm(t))).length;
+      let score = shared * 3;
+      if (e.genre === story?.genre) score += 2;
+      if ((e.type || 'story') === (story?.type || 'story')) score += 1;
+      return { e, score, shared };
+    })
+    .filter((x) => x.score >= 2);
+  scored.sort((a, b) => b.score - a.score || (a.e.order ?? 0) - (b.e.order ?? 0) || a.e.slug.localeCompare(b.e.slug));
+  return scored.slice(0, limit).map((x) => x.e);
+}
+
 /** Facets present in the catalog, so filters never offer an empty choice. */
 export function facets(entries) {
   const genres = GENRES.filter((g) => entries.some((e) => e.genre === g));
   const langs = LANGS.filter((l) => entries.some((e) => e.lang === l));
   const types = TYPES.filter((t) => entries.some((e) => (e.type || 'story') === t));
-  return { genres, langs, types };
+  const completions = COMPLETIONS.filter((c) => entries.some((e) => completionOf(e) === c));
+  return { genres, langs, types, completions };
 }
+
+export { hasChapters, chaptersOf };

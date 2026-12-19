@@ -72,13 +72,16 @@ const extra = [
     description: 'Последний трамвай уходит в 00:40 и ездит по маршруту, которого нет на схеме. Кондуктор помнит каждого пассажира, кроме одного.',
     paras: ['Трамвай пришёл без номера. Только табличка: «Лебяжье».', '— Билет до конца, — сказала Нина и сама удивилась, что знает, где конец.', 'За окнами шли улицы, которых она никогда не видела, хотя прожила в этом городе всю жизнь.'],
     pages: 9, free: 3, price: 25, featured: true, created: 3, updated: 3,
+    // A serial: four chapters, the first free, the rest a few coins each.
+    chapters: [{ title: 'Без номера', pages: 3 }, { title: 'Кондуктор', pages: 2 }, { title: 'Лебяжье', pages: 2 }, { title: 'Обратный билет', pages: 2 }],
+    freeChapters: 1, chapterPrice: 9,
   },
   {
     slug: 'sad-na-kryshe', title: 'Сад на крыше', lang: 'ru', genre: 'romance', type: 'story',
     tags: ['весна', 'соседи'], accent: '#3e7a4a', cover: ['forest', '#3e7a4a', '#c9862f', '#efe6d2', 8],
     description: 'Ксения сажает помидоры на крыше девятиэтажки. Кто-то каждую ночь их поливает и оставляет записки.',
     paras: ['Записка была приколота к колышку бельевой прищепкой: «Им нужно больше солнца. И вам тоже».', 'Ксения огляделась. Крыша была пустой, только голуби и антенны.', 'Почерк был аккуратный, с завитком на букве «д».'],
-    pages: 6, free: 6, price: 0, featured: true, created: 20, updated: 2,
+    pages: 6, free: 6, price: 0, featured: true, created: 20, updated: 2, completion: 'complete',
   },
   {
     slug: 'letters-from-the-lighthouse', title: 'Letters from the Lighthouse', lang: 'en', genre: 'drama', type: 'novella',
@@ -93,6 +96,8 @@ const extra = [
     description: 'Хто перейде міст опівночі, зустріне на тому боці себе. Мирослава перейшла. Тепер їх двоє, і одна з них бреше.',
     paras: ['Міст був старий, кований, і в його поруччях відбивався зовсім інший місяць.', '— Ти запізнилася, — сказала дівчина з її обличчям.', 'Мирослава відступила на крок. Відображення — ні.'],
     pages: 14, free: 5, price: 59, featured: false, created: 30, updated: 1,
+    chapters: [{ title: 'Міст', pages: 4 }, { title: 'Відображення', pages: 4 }, { title: 'Двоє', pages: 3 }, { title: 'Хто бреше', pages: 3 }],
+    freeChapters: 2, chapterPrice: 19,
   },
   {
     slug: 'kofe-na-dvoikh', title: 'Кофе на двоих', lang: 'ru', genre: 'romance', type: 'story',
@@ -113,7 +118,7 @@ const extra = [
     tags: ['родина', 'спогади'], accent: '#8a5a12', cover: ['window', '#8a5a12', '#2f4c8c', '#f2e8d6', 10],
     description: 'У шафі, яку ніхто не відчиняв двадцять років, лежить сукня, лист і квиток на потяг, що так і не поїхав.',
     paras: ['Шафа пахла лавандою і чимось солодким, наче старим печивом.', 'Квиток був на 14 травня 1979 року. Київ — Львів. Місце 23.', 'Мама взяла лист і довго не наважувалася його відкрити.'],
-    pages: 5, free: 5, price: 0, featured: false, created: 8, updated: 8,
+    pages: 5, free: 5, price: 0, featured: false, created: 8, updated: 8, completion: 'complete',
   },
   {
     slug: 'gorod-bez-teney', title: 'Город без теней', lang: 'ru', genre: 'fantasy', type: 'novella',
@@ -139,21 +144,45 @@ export function fixtureLibrary() {
   extra.forEach((x, i) => {
     const path = `media/fx-${x.slug}.svg`;
     media.set(path, utf8(cover(...x.cover)));
-    stories.push({
+    const story = {
       id: `fx-${x.slug}`, slug: x.slug, title: x.title, author: '', lang: x.lang, genre: x.genre, type: x.type, tags: x.tags,
-      description: x.description, cover: path, accent: x.accent, price: x.price, currency: i % 3 === 2 ? 'coin' : 'star',
-      freeUntil: x.free, status: 'published', featured: x.featured, order: 10 + i,
+      description: x.description, cover: path, accent: x.accent, price: x.price, currency: 'coin',
+      completion: x.completion || 'ongoing',
+      status: 'published', featured: x.featured, order: 10 + i,
       createdAt: ago(x.created), updatedAt: ago(x.updated) + 3600 * 1000,
-      pages: pagesFrom(x.paras, x.pages),
-    });
+    };
+    const pages = pagesFrom(x.paras, x.pages);
+    if (x.chapters) {
+      // A serial: the pages are dealt out to chapters, the first few free.
+      let at = 0;
+      story.chapters = x.chapters.map((c, k) => {
+        const free = k < x.freeChapters;
+        const slice = pages.slice(at, at + c.pages);
+        at += c.pages;
+        return { id: `fx-${x.slug}-c${k + 1}`, title: c.title, free, price: free ? 0 : x.chapterPrice, pages: slice };
+      });
+      story.chapterPrice = x.chapterPrice;
+    } else {
+      story.freeUntil = x.free;
+      story.pages = pages;
+    }
+    stories.push(story);
   });
-  return { stories, media };
+  return { stories, media, collections: fixtureCollections() };
+}
+
+/** The rows the owner curated by hand for the home page. */
+export function fixtureCollections() {
+  return [
+    { id: 'fx-col-night', title: 'Читать ночью', note: 'Выбор редакции: истории, от которых не уснёшь', slugs: ['nochnoy-tramvay', 'gorod-bez-teney', 'the-quiet-detective', 'posledniy-parom'], order: 1 },
+    { id: 'fx-col-free', title: 'Можно прочитать целиком', note: '', slugs: ['sad-na-kryshe', 'babusyna-shafa'], order: 2 },
+  ];
 }
 
 /** data/ and media/ files for the fixture library, as Map(path -> Uint8Array). */
 export async function fixtureSiteFiles() {
-  const { stories, media } = fixtureLibrary();
-  const { files, missing } = await buildSiteFiles({ stories, siteTitle: 'Pagelark', getMedia: async (p) => media.get(p) || null });
+  const { stories, media, collections } = fixtureLibrary();
+  const { files, missing } = await buildSiteFiles({ stories, collections, siteTitle: 'Pagelark', getMedia: async (p) => media.get(p) || null });
   if (missing.length) throw new Error('fixture media missing: ' + missing.join(', '));
   return files;
 }

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { buildCatalog, filterCatalog, facets, slugify, validateStory, storyFile, catalogEntry, sortCatalog, homeRows, wasUpdated, TYPES, SLUG_RE } from '../js/core/catalog.js';
+import { buildCatalog, filterCatalog, facets, slugify, validateStory, storyFile, catalogEntry, sortCatalog, homeRows, wasUpdated, similarStories, completionOf, CATALOG_VERSION, TYPES, SLUG_RE } from '../js/core/catalog.js';
 import { fixtureSiteFiles } from './fixtures/library.mjs';
 import { renderPageText, excerpt } from '../js/core/format.js';
 import { buildSiteFiles, referencedMedia } from '../js/core/sitebuild.js';
+import { pageCount, chapterCount } from '../js/core/paywall.js';
 
 const mk = (o) => ({ id: o.slug, title: o.slug, lang: 'ru', genre: 'romance', price: 10, freeUntil: 1, status: 'published', pages: [{ text: 'a' }, { text: 'b' }], updatedAt: 1, ...o });
 
@@ -15,6 +16,7 @@ test('catalog holds published stories only, ordered, with page counts', () => {
     mk({ slug: 'a', order: 1, pages: [{}, {}, {}], freeUntil: 2 }),
   ], { now: 5 });
   assert.equal(cat.format, 'pagelark-catalog');
+  assert.equal(cat.version, 2);
   assert.equal(cat.generatedAt, 5);
   assert.deepEqual(cat.stories.map((s) => s.slug), ['a', 'b']);
   assert.equal(cat.stories[0].pageCount, 3);
@@ -43,7 +45,7 @@ test('filter by genre, language and words (case and ё insensitive)', () => {
   assert.deepEqual(filterCatalog(entries, { q: 'GLASS' }).map((e) => e.slug), ['c']);
   assert.deepEqual(filterCatalog(entries, { q: 'пекарня' }).map((e) => e.slug), ['b']);
   assert.deepEqual(filterCatalog(entries, { q: 'nothing' }), []);
-  assert.deepEqual(facets(entries), { genres: ['romance', 'drama', 'fantasy'], langs: ['ru', 'uk', 'en'], types: ['story'] });
+  assert.deepEqual(facets(entries), { genres: ['romance', 'drama', 'fantasy'], langs: ['ru', 'uk', 'en'], types: ['story'], completions: ['ongoing'] });
 });
 
 test('slugify transliterates Cyrillic', () => {
@@ -93,7 +95,7 @@ test('the published catalog is well formed and every story it names is on disk',
     const url = new URL(`../data/stories/${e.slug}.json`, import.meta.url);
     assert.ok(existsSync(url), `data/stories/${e.slug}.json exists`);
     const s = JSON.parse(readFileSync(url));
-    assert.equal(s.pages.length, e.pageCount);
+    assert.equal(pageCount(s), e.pageCount);
     for (const p of referencedMedia(s)) assert.ok(existsSync(new URL('../' + p, import.meta.url)), p);
   }
 });
@@ -104,12 +106,17 @@ test('the fixture library builds a consistent site (11 stories, every image pres
   assert.equal(cat.stories.length, 11);
   for (const e of cat.stories) {
     const s = JSON.parse(new TextDecoder().decode(files.get(`data/stories/${e.slug}.json`)));
-    assert.equal(s.pages.length, e.pageCount);
+    assert.equal(pageCount(s), e.pageCount);
+    assert.equal(chapterCount(s), e.chapterCount);
     assert.ok(TYPES.includes(e.type));
     assert.ok(e.createdAt > 0 && e.updatedAt >= e.createdAt);
     for (const p of referencedMedia(s)) assert.ok(files.has(p), p);
   }
   assert.ok(cat.stories.some((s) => s.featured) && cat.stories.some((s) => !s.featured));
+  assert.ok(cat.stories.some((s) => s.chapterCount > 1), 'serials with chapters');
+  assert.ok(cat.stories.some((s) => s.chapterCount === 1), 'and stories that are one flat list of pages');
+  assert.ok(cat.stories.some((s) => s.completion === 'complete') && cat.stories.some((s) => s.completion === 'ongoing'));
+  assert.ok(cat.collections.length >= 2 && cat.collections.every((c) => c.slugs.length));
   assert.deepEqual(new Set(cat.stories.map((s) => s.lang)), new Set(['ru', 'uk', 'en']));
 });
 
@@ -156,4 +163,110 @@ test('home rows come only from admin fields and local reading, empty rows left o
   assert.equal(wasUpdated(entries[1]), false);
   assert.deepEqual(homeRows([]), []);
   assert.deepEqual(homeRows(entries.map((e) => ({ ...e, featured: false }))).map((r) => r.id).includes('popular'), false);
+});
+
+/* ---- chapters, status and collections (catalog v2) ---- */
+
+const chaptered = (o = {}) => mk({
+  slug: 'ch', chapters: [
+    { id: 'a', title: 'Первая', free: true, price: 0, pages: [{ text: '1' }, { text: '2' }] },
+    { id: 'b', title: 'Вторая', free: false, price: 9, pages: [{ text: '3' }, { text: '4' }, { text: '5' }] },
+  ],
+  pages: undefined, price: 20, ...o,
+});
+
+test('a chaptered story publishes chapters; a flat one keeps the old shape exactly', () => {
+  const f = storyFile(chaptered());
+  assert.equal('pages' in f, false, 'no flat page list for a chaptered story');
+  assert.equal('freeUntil' in f, false);
+  assert.deepEqual(f.chapters.map((c) => [c.id, c.title, c.free, c.price, c.pages.length]), [
+    ['a', 'Первая', true, 0, 2],
+    ['b', 'Вторая', false, 9, 3],
+  ]);
+  const flat = storyFile(mk({ slug: 'flat', freeUntil: 1 }));
+  assert.equal('chapters' in flat, false, 'a story with no chapters publishes pages, as always');
+  assert.equal(flat.freeUntil, 1);
+  assert.equal(flat.pages.length, 2);
+  assert.equal(flat.currency, 'coin', 'one currency: coins');
+});
+
+test('the catalog entry carries the chapter counts the reader needs', () => {
+  const e = catalogEntry(chaptered());
+  assert.equal(e.pageCount, 5);
+  assert.equal(e.chapterCount, 2);
+  assert.equal(e.freeChapters, 1);
+  assert.equal(e.chapterPrice, 9);
+  assert.equal(e.freeUntil, 2, 'two free pages overall');
+  assert.equal('chapters' in e, false, 'no chapter text in the catalog');
+  assert.equal(catalogEntry(mk({ slug: 'f', freeUntil: 1 })).chapterCount, 1);
+});
+
+test('story status is ongoing unless the admin says otherwise, and filters', () => {
+  assert.equal(completionOf({}), 'ongoing');
+  assert.equal(completionOf({ completion: 'nonsense' }), 'ongoing');
+  assert.equal(storyFile(mk({ slug: 'x', completion: 'complete' })).completion, 'complete');
+  const list = [
+    { slug: 'a', completion: 'complete', title: '', tags: [], description: '' },
+    { slug: 'b', title: '', tags: [], description: '' },
+  ];
+  assert.deepEqual(filterCatalog(list, { completion: 'complete' }).map((e) => e.slug), ['a']);
+  assert.deepEqual(filterCatalog(list, { completion: 'ongoing' }).map((e) => e.slug), ['b']);
+  assert.deepEqual(facets(list).completions, ['ongoing', 'complete']);
+});
+
+test('collections hold only published stories, in the admin order, and empty ones are dropped', () => {
+  const cat = buildCatalog([mk({ slug: 'a' }), mk({ slug: 'b' }), mk({ slug: 'd', status: 'draft' })], {
+    now: 1,
+    collections: [
+      { id: 'c2', title: 'Вторая', note: '', slugs: ['b', 'a'], order: 2 },
+      { id: 'c1', title: 'Первая', note: 'Подпись', slugs: ['a', 'd', 'nope'], order: 1 },
+      { id: 'c3', title: 'Пустая', slugs: ['d'], order: 3 },
+      { id: 'c4', title: '  ', slugs: ['a'], order: 4 },
+    ],
+  });
+  assert.deepEqual(cat.collections.map((c) => c.id), ['c1', 'c2'], 'ordered, empty and untitled dropped');
+  assert.deepEqual(cat.collections[0].slugs, ['a'], 'drafts and unknown slugs leave the collection');
+  assert.equal(cat.collections[0].note, 'Подпись');
+  assert.deepEqual(buildCatalog([mk({ slug: 'a' })], { now: 1 }).collections, []);
+});
+
+test('home rows put the curated collections above the automatic ones', () => {
+  const rows = homeRows(entries, { reading: [], collections: [{ id: 'c1', title: 'Зимнее', slugs: ['c', 'a', 'gone'] }] });
+  assert.deepEqual(rows.map((r) => r.id), ['collection', 'popular', 'new', 'updated', 'genre']);
+  assert.deepEqual(rows[0].items.map((e) => e.slug), ['c', 'a']);
+  assert.equal(rows[0].collection.title, 'Зимнее');
+  assert.deepEqual(homeRows(entries, { collections: [{ id: 'x', title: 'Нет таких', slugs: ['missing'] }] }).map((r) => r.id).includes('collection'), false);
+});
+
+test('similar stories come from shared tags and genre, never from invented numbers', () => {
+  const list = [
+    { slug: 'me', title: 'Me', genre: 'romance', type: 'story', tags: ['зима', 'море'], order: 0 },
+    { slug: 'tags', title: 'T', genre: 'drama', type: 'novel', tags: ['Зима', 'море'], order: 1 },
+    { slug: 'genre', title: 'G', genre: 'romance', type: 'story', tags: [], order: 2 },
+    { slug: 'type', title: 'Y', genre: 'drama', type: 'story', tags: [], order: 3 },
+    { slug: 'none', title: 'N', genre: 'mystery', type: 'novel', tags: ['лето'], order: 4 },
+  ];
+  const like = similarStories(list, list[0]);
+  assert.deepEqual(like.map((e) => e.slug), ['tags', 'genre'], 'tags beat genre; one shared trait is not enough');
+  assert.equal(similarStories(list, list[0], { limit: 1 }).length, 1);
+  assert.deepEqual(similarStories([], list[0]), []);
+});
+
+test('validation: chapter ids must be there and unique; freeUntil is not checked for chapters', () => {
+  assert.deepEqual(validateStory(chaptered()), []);
+  assert.deepEqual(validateStory(chaptered({ freeUntil: 99 })), [], 'freeUntil is meaningless once there are chapters');
+  const dup = chaptered();
+  dup.chapters[1].id = 'a';
+  assert.deepEqual(validateStory(dup), ['chapterIds']);
+  const blank = chaptered();
+  blank.chapters[0].id = '';
+  assert.deepEqual(validateStory(blank), ['chapterIds']);
+});
+
+test('site build walks chapter pages for media', async () => {
+  const s = chaptered({ cover: 'media/c.webp' });
+  s.chapters[1].pages[0].image = 'media/p.webp';
+  assert.deepEqual(referencedMedia(s).sort(), ['media/c.webp', 'media/p.webp']);
+  const { files } = await buildSiteFiles({ stories: [s], getMedia: async () => new Uint8Array([1]) });
+  assert.deepEqual([...files.keys()].sort(), ['data/catalog.json', 'data/stories/ch.json', 'media/c.webp', 'media/p.webp']);
 });

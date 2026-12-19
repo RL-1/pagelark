@@ -44,13 +44,14 @@ export function createProgressStore(storage, { now = () => Date.now() } = {}) {
     get(slug) {
       const e = load()[slug];
       if (!e || !Number.isFinite(e.page)) return null;
-      return { page: e.page, total: e.total ?? null, updatedAt: e.updatedAt ?? 0 };
+      return { page: e.page, total: e.total ?? null, updatedAt: e.updatedAt ?? 0, chapter: e.chapter ?? null, chapters: e.chapters ?? null };
     },
-    set(slug, page, total) {
+    /** meta carries what only the reader knows, such as the chapter that page was in. */
+    set(slug, page, total, meta = {}) {
       const all = load();
       const p = Math.max(0, Math.floor(Number(page) || 0));
       const t = Number.isFinite(total) ? total : all[slug]?.total ?? null;
-      all[slug] = { page: t != null ? Math.min(p, Math.max(0, t - 1)) : p, total: t, updatedAt: now() };
+      all[slug] = { ...meta, page: t != null ? Math.min(p, Math.max(0, t - 1)) : p, total: t, updatedAt: now() };
       save(all);
       return all[slug];
     },
@@ -63,7 +64,7 @@ export function createProgressStore(storage, { now = () => Date.now() } = {}) {
     all() {
       return Object.entries(load())
         .filter(([, e]) => e && Number.isFinite(e.page))
-        .map(([slug, e]) => ({ slug, page: e.page, total: e.total ?? null, updatedAt: e.updatedAt ?? 0 }))
+        .map(([slug, e]) => ({ slug, page: e.page, total: e.total ?? null, updatedAt: e.updatedAt ?? 0, chapter: e.chapter ?? null, chapters: e.chapters ?? null }))
         .sort((a, b) => b.updatedAt - a.updatedAt);
     },
   };

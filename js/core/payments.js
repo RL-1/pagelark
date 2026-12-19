@@ -3,8 +3,12 @@
 // A provider is any object with:
 //   id: string            e.g. 'test'
 //   isTest: boolean       true while no real money moves
-//   purchase({ slug, title, price, currency }) -> Promise<
+//   purchase({ sku, title, coins, price, currency }) -> Promise<
 //     { status: 'paid', receipt } | { status: 'cancelled' } | { status: 'failed', error }>
+//
+// Money enters only one way: the reader buys a pack of coins from the provider.
+// Coins then unlock a chapter or a whole story, and that part never touches the
+// provider — it is the wallet (wallet.js) spending what is in it.
 //
 // Today only TestPaymentProvider exists. A real provider (Stripe Checkout, a
 // payment link with a server webhook, etc.) needs a server that verifies the
@@ -21,7 +25,7 @@ function randomId() {
 }
 
 export class TestPaymentProvider {
-  /** confirm: async ({slug,title,price,currency}) => boolean; shows the "test purchase" sheet. */
+  /** confirm: async ({sku,title,coins,price,currency}) => boolean; shows the "test purchase" sheet. */
   constructor({ confirm, now = () => Date.now() } = {}) {
     this.id = 'test';
     this.isTest = true;
@@ -43,7 +47,9 @@ export class TestPaymentProvider {
         id: `test_${randomId()}`,
         provider: this.id,
         test: true,
+        sku: item.sku ?? item.slug,
         slug: item.slug,
+        coins: item.coins,
         price: item.price,
         currency: item.currency,
         at: this.now(),
@@ -52,6 +58,7 @@ export class TestPaymentProvider {
   }
 }
 
+/** Whole-story purchases. The records written before chapters existed still count. */
 export function createPurchaseStore(storage) {
   const s = safeStorage(storage);
   const load = () => {
@@ -75,15 +82,47 @@ export function createPurchaseStore(storage) {
   };
 }
 
-/** Runs a purchase and records it. Returns the provider result. */
-export async function buyStory({ provider, store, story }) {
-  if (store.has(story.slug)) return { status: 'paid', receipt: store.get(story.slug), already: true };
-  const result = await provider.purchase({
-    slug: story.slug,
-    title: story.title,
-    price: story.price,
-    currency: story.currency || 'star',
-  });
-  if (result.status === 'paid') store.add(story.slug, result.receipt);
+/** Buys a pack of coins through the provider and credits the wallet. Test-only today. */
+export async function buyCoins({ provider, wallet, coins, title = '' }) {
+  const n = Math.max(0, Math.floor(Number(coins) || 0));
+  if (!n) return { status: 'failed', error: 'empty pack' };
+  const result = await provider.purchase({ sku: `coins-${n}`, title, coins: n, price: n, currency: 'coin' });
+  if (result.status === 'paid') {
+    wallet.topUp(n, { receipt: result.receipt?.id, test: provider.isTest !== false });
+    return { ...result, balance: wallet.balance() };
+  }
   return result;
+}
+
+/**
+ * Unlocks one chapter with coins.
+ * Returns 'paid', 'already', or 'short' with how many coins are missing.
+ */
+export function unlockChapter({ wallet, unlocks, story, chapter }) {
+  if (unlocks.has(story.slug, chapter.id)) return { status: 'already' };
+  const price = Math.max(0, Math.floor(Number(chapter.price) || 0));
+  const balance = wallet.balance();
+  if (price > balance) return { status: 'short', need: price - balance, price, balance };
+  if (price > 0 && !wallet.spend(price, { slug: story.slug, title: story.title, chapter: chapter.id, chapterTitle: chapter.title, chapterNumber: chapter.number, kindOf: 'chapter' })) {
+    return { status: 'short', need: price - balance, price, balance };
+  }
+  unlocks.add(story.slug, chapter.id, { id: `chapter_${randomId()}`, test: true, price, at: Date.now() });
+  return { status: 'paid', price, balance: wallet.balance() };
+}
+
+/**
+ * Buys the whole story with coins: every chapter opens, including ones added later.
+ * Returns 'paid', 'already', or 'short'.
+ */
+export function buyStory({ wallet, store, story }) {
+  if (store.has(story.slug)) return { status: 'already', receipt: store.get(story.slug) };
+  const price = Math.max(0, Math.floor(Number(story.price) || 0));
+  const balance = wallet.balance();
+  if (price > balance) return { status: 'short', need: price - balance, price, balance };
+  if (price > 0 && !wallet.spend(price, { slug: story.slug, title: story.title, kindOf: 'story' })) {
+    return { status: 'short', need: price - balance, price, balance };
+  }
+  const receipt = { id: `story_${randomId()}`, provider: 'wallet', test: true, slug: story.slug, price, currency: 'coin', at: Date.now() };
+  store.add(story.slug, receipt);
+  return { status: 'paid', receipt, price, balance: wallet.balance() };
 }
