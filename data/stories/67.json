@@ -1,0 +1,45 @@
+{
+ "slug": "67",
+ "title": "67",
+ "author": "ra",
+ "lang": "en",
+ "genre": "fantasy",
+ "type": "novella",
+ "featured": false,
+ "tags": [],
+ "description": "",
+ "cover": "",
+ "accent": "#2f4c8c",
+ "price": 29,
+ "currency": "star",
+ "freeUntil": 2,
+ "createdAt": 1797699403290,
+ "updatedAt": 1797700120061,
+ "pages": [
+  {
+   "text": "",
+   "image": "",
+   "alt": ""
+  },
+  {
+   "text": "",
+   "image": "",
+   "alt": ""
+  },
+  {
+   "text": "",
+   "image": "",
+   "alt": ""
+  },
+  {
+   "text": "лвыааы",
+   "image": "",
+   "alt": ""
+  },
+  {
+   "text": "фывафваы",
+   "image": "",
+   "alt": ""
+  }
+ ]
+}
