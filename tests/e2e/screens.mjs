@@ -10,7 +10,7 @@ import { startStatic, repoFiles } from '../../dev/server.mjs';
 import { createMockGitHub } from '../../dev/mock-github.mjs';
 import { fixtureSiteFiles, emptySiteFiles, sparseSiteFiles } from '../fixtures/library.mjs';
 
-const OUT = process.argv[2] || join(homedir(), 'Downloads/claude-2026-12-20/pagelark-v4');
+const OUT = process.argv[2] || join(homedir(), 'Downloads/claude-2026-12-20/pagelark-v5');
 mkdirSync(OUT, { recursive: true });
 const blank = await emptySiteFiles();
 const live = await startStatic(0, undefined, { overlay: blank });
@@ -26,14 +26,37 @@ const errors = [];
 const shot = (p, name, opts = {}) => p.screenshot({ path: join(OUT, name + '.png'), ...opts }).then(() => console.log('saved', name));
 const settle = (p, ms = 600) => p.waitForTimeout(ms);
 
-async function ctxFor(width, theme, { locale = 'ru-RU', lang } = {}) {
+async function ctxFor(width, theme, { locale = 'ru-RU', lang, seed } = {}) {
   const phone = width < 800;
   const ctx = await browser.newContext({ viewport: { width, height: phone ? 844 : 860 }, isMobile: phone, hasTouch: phone, deviceScaleFactor: phone ? 3 : 2, locale });
-  await ctx.addInitScript(([t, l]) => {
+  await ctx.addInitScript(([t, l, s]) => {
     if (!localStorage.getItem('pagelark:prefs')) localStorage.setItem('pagelark:prefs', JSON.stringify(l ? { theme: t, lang: l } : { theme: t }));
-  }, [theme, lang]);
+    for (const [k, v] of Object.entries(s || {})) localStorage.setItem(k, JSON.stringify(v));
+  }, [theme, lang, seed]);
   return ctx;
 }
+
+/* A reader a few evenings in: coins in the wallet, one chapter unlocked, one story
+   bought, one finished and one still open. Every figure here is the reader's own. */
+const DAY = 24 * 3600 * 1000;
+const READER = {
+  'pagelark:wallet': {
+    balance: 128,
+    log: [
+      { id: 'l1', at: Date.now() - 2 * 3600 * 1000, delta: -9, kind: 'spend', kindOf: 'chapter', slug: 'nochnoy-tramvay', title: 'Ночной трамвай до Лебяжьего', chapter: 'fx-nochnoy-tramvay-c2', chapterNumber: 2 },
+      { id: 'l2', at: Date.now() - 3 * 3600 * 1000, delta: -39, kind: 'spend', kindOf: 'story', slug: 'posledniy-parom', title: 'Последний паром на Сольвику' },
+      { id: 'l3', at: Date.now() - 4 * 3600 * 1000, delta: 50, kind: 'topup', test: true },
+      { id: 'l4', at: Date.now() - 2 * DAY, delta: 150, kind: 'topup', test: true },
+    ],
+  },
+  'pagelark:purchases': { 'posledniy-parom': { id: 'story_demo', provider: 'wallet', test: true, slug: 'posledniy-parom', price: 39, currency: 'coin', at: Date.now() - 3 * 3600 * 1000 } },
+  'pagelark:unlocks': { 'nochnoy-tramvay': { 'fx-nochnoy-tramvay-c2': { id: 'chapter_demo', test: true, price: 9, at: Date.now() - 2 * 3600 * 1000 } } },
+  'pagelark:progress': {
+    'nochnoy-tramvay': { page: 3, total: 9, updatedAt: Date.now() - 2 * 3600 * 1000 },
+    'posledniy-parom': { page: 11, total: 12, updatedAt: Date.now() - 3 * 3600 * 1000 },
+    'dzerkalnyi-mist': { page: 5, total: 14, updatedAt: Date.now() - DAY },
+  },
+};
 async function page(ctx) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(e.message));
@@ -93,8 +116,8 @@ try {
     await p.click('.rbar [data-act=next]'); await settle(p, 600);
     await shot(p, '14-paywall-390-dark');
     await p.click('.pw-buy'); await settle(p, 450);
-    await shot(p, '14b-test-purchase-sheet-390-dark');
-    await p.click('dialog.sheet .btn-accent'); await settle(p, 330);
+    await shot(p, '14b-test-topup-sheet-390-dark');
+    await p.click('dialog.sheet .pack:nth-child(2)'); await settle(p, 330);
     await shot(p, '14c-unlocking-390-dark');
     await settle(p, 1200);
     await shot(p, '14d-after-purchase-page5-390-dark');
@@ -161,6 +184,39 @@ try {
     }
     await ctx.close();
   }
+  /* ---------- chapters, the wallet and the library, as a real reader sees them ---------- */
+  for (const [w, theme] of [[390, 'dark'], [1280, 'dark'], [390, 'light'], [360, 'dark']]) {
+    const ctx = await ctxFor(w, theme, { seed: READER });
+    const p = await page(ctx);
+    const tag = `${w}-${theme}`;
+    await go(p, FX + '/#/s/nochnoy-tramvay', 800);
+    await shot(p, `70-serial-story-${tag}`);
+    await p.click('#tab-pages'); await settle(p, 300);
+    await shot(p, `71-chapter-list-${tag}`, { fullPage: true });
+    await p.locator('.chrow').nth(2).locator('.chrow-in').click(); await settle(p, 400);
+    await shot(p, `72-chapter-open-${tag}`, { fullPage: true });
+    await go(p, FX + '/#/r/nochnoy-tramvay/6', 900);
+    await shot(p, `73-chapter-paywall-${tag}`);
+    await go(p, FX + '/#/library?tab=wallet', 700);
+    await shot(p, `74-wallet-${tag}`, { fullPage: true });
+    await p.click('[data-act=topup]'); await settle(p, 500);
+    await shot(p, `75-topup-sheet-${tag}`);
+    await p.keyboard.press('Escape'); await settle(p, 300);
+    for (const tab of ['reading', 'read', 'bought']) {
+      await go(p, FX + `/#/library?tab=${tab}`, 600);
+      await shot(p, `76-library-${tab}-${tag}`);
+    }
+    await go(p, FX + '/', 900);
+    await shot(p, `77-home-collections-${tag}`, { fullPage: w !== 1280 });
+    await go(p, FX + '/#/s/posledniy-parom', 800);
+    await p.evaluate(() => document.querySelector('.row-similar')?.scrollIntoView({ block: 'center' }));
+    await settle(p, 500);
+    await shot(p, `78-similar-stories-${tag}`);
+    await go(p, FX + '/#/r/dzerkalnyi-mist/9', 900);
+    await shot(p, `79-chapter-card-${tag}`);
+    await ctx.close();
+  }
+
   /* ---------- the workshop ---------- */
   const adminCtx = async (width, { locale = 'ru-RU', theme = 'dark', lang } = {}) => {
     const phone = width < 800;
@@ -221,6 +277,35 @@ try {
     }
     await ctx.close();
   }
+  // chapters and collections in the workshop
+  for (const [w, theme] of [[1280, 'dark'], [1280, 'light'], [390, 'dark'], [360, 'dark']]) {
+    const ctx = await adminCtx(w, { theme });
+    const p = await page(ctx);
+    const tag = `${w}-${theme}`;
+    await go(p, FX + '/admin/', 500);
+    await settle(p, 1400);
+    // on a phone the rail and the editor take turns, so go back to the rail first
+    if (w < 800) { await p.click('[data-act=to-list]'); await settle(p, 400); }
+    await p.click('.sitem:has-text("Ночной трамвай")'); await settle(p, 800);
+    await shot(p, `62-admin-serial-details-${tag}`, { fullPage: true });
+    await p.click('[data-tab=pages]'); await settle(p, 900);
+    await shot(p, `63-admin-chapters-${tag}`, { fullPage: true });
+    await p.click('.ach[data-chapter="1"]'); await settle(p, 700);
+    await shot(p, `64-admin-chapter-paid-${tag}`, { fullPage: true });
+    await p.click('[data-act=view-collections]'); await settle(p, 900);
+    await shot(p, `65-admin-collections-${tag}`, { fullPage: true });
+    await ctx.close();
+  }
+  // the split: a story with no chapters, and the workshop offering to divide it
+  {
+    const ctx = await adminCtx(1280);
+    const p = await page(ctx);
+    await go(p, ONE + '/admin/', 1200);
+    await p.click('[data-tab=pages]'); await settle(p, 800);
+    await shot(p, '66-admin-no-chapters-1280-dark', { fullPage: true });
+    await ctx.close();
+  }
+
   // a phone: the library, then the editor
   for (const w of [390, 360]) {
     const ctx = await adminCtx(w);
