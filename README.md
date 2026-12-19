@@ -1,6 +1,6 @@
 # Pagelark
 
-Short illustrated stories, read page by page on a phone. The first pages of every story are free; the admin chooses where the paid part starts. Payments are **test-only** for now.
+Illustrated stories read page by page on a phone, published as chapters. The first chapters (or the first pages of a story with no chapters) are free; the rest open with coins, bought in packs. Payments and coins are **test-only** for now — no money moves, and nothing on the site pretends otherwise.
 
 The whole thing is a static site (HTML, CSS, plain JavaScript modules, no build step) that runs on GitHub Pages. The admin («мастерская») lives on the same site at `/admin/` and publishes by committing files to the GitHub repository straight from the browser.
 
@@ -26,15 +26,19 @@ Any static server works for the reader alone (`npx serve .`, `python3 -m http.se
 ## Tests
 
 ```sh
-npm test             # unit tests: paywall, progress, purchases, catalog, page format,
-                     # site build, publish diff/commit against the mock, i18n, backups
-npm run e2e          # real browser: read free pages, hit the paywall, test-buy, continue;
+npm test             # unit tests: chapters and the migration from the flat shape, chapter
+                     # locking, the wallet and unlocks, progress, catalog (status,
+                     # collections, similar stories), page format, site build, publish
+                     # diff/commit against the mock, i18n, backups
+npm run e2e          # real browser: read free pages, hit the paywall, top up, unlock a
+                     # chapter, buy a story whole, the wallet and the library tabs;
                      # one-story site: the whole-story shelf and the drawn placeholder cover;
-                     # admin: create a story, add pages and an image, publish to the mock,
-                     # readiness, empty pages and the phone's one-pane-at-a-time layout
-npm run screens      # screenshots (empty, one story and the fixture library; the workshop in
-                     # both themes and both languages; 390/360/1280) into
-                     # ~/Downloads/claude-2026-12-20/pagelark-v4 (or a given folder)
+                     # admin: create a story, split a flat story into chapters, rename,
+                     # reorder and price them, move a page, curate collections, publish
+npm run screens      # screenshots (empty, one story and the fixture library; chapters, the
+                     # wallet and the library; the workshop in both themes and both
+                     # languages; 390/360/1280) into
+                     # ~/Downloads/claude-2026-12-20/pagelark-v5 (or a given folder)
 ```
 
 The browser tests use `playwright-core` with an already installed Chromium. If none is found, set `PLAYWRIGHT_CHROMIUM=/path/to/chrome` or run `npx playwright install chromium`.
@@ -45,8 +49,9 @@ The browser tests use `playwright-core` with an already installed Chromium. If n
 index.html            reader (home shelves, catalog with filters, title page, reader, paywall, library)
 admin/index.html      the workshop (admin)
 css/                  base.css (tokens, dot gauge, placeholder cover, buttons), reader.css, admin.css
-js/core/              shared logic without DOM: paywall, progress, payments, catalog,
-                      page text format, site build, publish (GitHub Git Data API), zip, i18n
+js/core/              shared logic without DOM: chapters, paywall, wallet, progress, payments,
+                      catalog, page text format, site build, publish (GitHub Git Data API),
+                      zip, i18n
 js/reader/app.js      reader UI
 js/admin/             admin UI, IndexedDB storage, image compression
 data/catalog.json     published catalog (written by the admin)
@@ -60,7 +65,9 @@ tests/fixtures/       demo library for tests and screenshots (never shipped)
 
 ## Story format
 
-A story is linear: a list of pages, each with text and an optional image.
+A story is linear and serial: it holds **chapters**, and a chapter holds pages. A story written before chapters existed has a flat `pages` array instead, and is read as **one unnamed chapter holding those pages** — it looks and reads exactly as it did. Nothing in the reader, the workshop or the catalog has to know which shape a story is in: they all ask `chaptersOf(story)` (`js/core/chapters.js`).
+
+Each page has text and an optional image.
 
 Page text is plain text with a few marks:
 
@@ -73,7 +80,58 @@ A story with no cover picture is not left blank: the reader and the admin draw o
 
 Each story also has a **type** (Рассказ, Повесть or Роман, shown as a badge on its cover), a **«В Популярном»** checkbox that puts it on the home page's Popular shelf, and a first-publish date kept automatically; the New shelf sorts by it and the Updated shelf shows stories edited at least a day after that.
 
-`freeUntil` is the number of free pages. `freeUntil: 4` means pages 1–4 are free and the paywall stands before page 5. A price of 0, or `freeUntil` equal to the page count, makes the story free.
+### What is free and what costs coins
+
+- **A story with chapters:** each chapter is either free or locked at its own price. The workshop sets how many chapters are free (the first N) and what one locked chapter costs; a chapter can also be switched over by hand. The whole-story `price` is the bundle, and the workshop says plainly whether the bundle is the better deal.
+- **A story with no chapters:** `freeUntil` is the number of free pages. `freeUntil: 4` means pages 1–4 are free and the paywall stands before page 5. A price of 0, or `freeUntil` equal to the page count, makes the story free. This is the rule the site had before chapters, kept unchanged.
+
+Unlocking spends **coins** from the reader's wallet (browser-only, test mode). A whole-story purchase opens every chapter, including chapters published later. Purchases made before chapters existed still count: it is the same record.
+
+Each story also carries a **status** — `ongoing` or `complete` (в процессе / завершено) — shown as a badge and filterable in the catalog.
+
+### Data format (version 2)
+
+`data/catalog.json`:
+
+```jsonc
+{
+  "format": "pagelark-catalog",
+  "version": 2,
+  "site": { "title": "Pagelark" },
+  "generatedAt": 1797700120061,
+  "collections": [                      // curated in the workshop, shown as home-page rows
+    { "id": "…", "title": "Читать ночью", "note": "Выбор редакции", "slugs": ["a", "b"] }
+  ],
+  "stories": [
+    {
+      "slug": "a", "title": "…", "author": "…", "lang": "ru", "genre": "drama",
+      "type": "novella", "completion": "ongoing", "featured": false, "tags": [],
+      "description": "…", "cover": "media/x.webp", "accent": "#2c6f7b",
+      "price": 39, "currency": "coin",   // the whole-story bundle, in coins
+      "createdAt": 0, "updatedAt": 0,
+      "pageCount": 12, "freeUntil": 4,   // pages in all, free pages in all
+      "chapterCount": 4, "freeChapters": 1, "chapterPrice": 9,
+      "order": 1
+    }
+  ]
+}
+```
+
+`data/stories/<slug>.json` carries the same fields (without the derived counts) plus the text. A story with chapters writes them:
+
+```jsonc
+{
+  "slug": "a", "…": "…",
+  "chapters": [
+    { "id": "c1", "title": "Без номера", "free": true,  "price": 0, "pages": [{ "text": "…", "image": "", "alt": "" }] },
+    { "id": "c2", "title": "Кондуктор",  "free": false, "price": 9, "pages": [] }
+  ]
+}
+```
+
+A story **without** chapters writes exactly the file it always wrote — `freeUntil` and a flat `pages` array, no `chapters` key — so publishing a story that was never divided changes nothing in it but the new `completion` field. Chapter `id`s are what a reader's unlocks are recorded against, so the workshop never reuses one.
+
+A collection's name is content, like a story's title: it is written once, in whatever language the owner writes in, and is not translated.
 
 ## Publishing
 
@@ -83,9 +141,9 @@ The **Опубликовать** button:
 2. reads the branch and its file tree from GitHub and compares by git blob hash, so only changed files are uploaded;
 3. uploads the changed files as blobs, builds one tree (with deletions for stories that were unpublished or removed), creates **one commit** and moves the branch to it.
 
-Before you publish, the workshop shows every story that will appear with its cover, page count and free/paid gauge, and warns about pages with nothing written on them — a warning, never a block. Only `data/` and `media/` are ever touched. The site code itself (HTML, CSS, JS) is pushed once with git, see below. If somebody else pushes to the branch in the middle of a publish, the branch update is refused and the admin asks you to check again; nothing is overwritten.
+Before you publish, the workshop shows every story that will appear with its cover, chapter and page count and free/paid gauge, names the collections that will show on the home page, and warns about pages with nothing written on them — a warning, never a block. Only `data/` and `media/` are ever touched. The site code itself (HTML, CSS, JS) is pushed once with git, see below. If somebody else pushes to the branch in the middle of a publish, the branch update is refused and the admin asks you to check again; nothing is overwritten.
 
-**Загрузить с сайта** reads the published catalog, stories and images back into the admin. Use it to move work to another browser or computer (drafts are not on the site; move those with **Резервная копия**, a JSON or ZIP file of the whole library including drafts and images).
+**Загрузить с сайта** reads the published catalog, stories, chapters, collections and images back into the admin. Use it to move work to another browser or computer (drafts are not on the site; move those with **Резервная копия**, a JSON or ZIP file of the whole library including drafts and images).
 
 ### Going live: steps for the owner
 
@@ -109,11 +167,13 @@ Before you publish, the workshop shows every story that will appear with its cov
 
 - **There is no login on GitHub Pages.** Anyone who knows the address can open `/admin/`. What protects the site is the GitHub token: without it nobody can change anything. The reader never links to the admin, and the admin page asks search engines not to index it, but it is not secret.
 - **The token stays in that one browser** (localStorage). It is never written into the repository, the code, or the backups. Do not paste it on a shared computer; use **Забыть токен** when done, and revoke it on GitHub if a device is lost. A token limited to one repository and to Contents can at worst change that repository's files.
-- **The paywall is not real protection.** On a static site the paid pages are ordinary JSON files anyone can download (`data/stories/<slug>.json`). The reader simply chooses not to show them until a (test) purchase is recorded in the browser's localStorage, and clearing site data or opening the JSON directly gets around it. That is fine for test payments, not for real money.
+- **The paywall is not real protection.** On a static site the paid pages are ordinary JSON files anyone can download (`data/stories/<slug>.json`). The reader simply chooses not to show them until a (test) purchase or chapter unlock is recorded in the browser's localStorage, and clearing site data or opening the JSON directly gets around it. The coin balance lives in the same place and can be edited just as easily. That is fine for test payments, not for real money.
 
 ## Real payments later
 
-The payment code already sits behind a small provider interface (`js/core/payments.js`): a provider has `purchase({ slug, title, price, currency })` and returns `paid`, `cancelled` or `failed`. To take real money the paid pages must stop being public files, which means adding a small server. Options, from least to most work:
+Money can enter in exactly one place: the reader buys a pack of coins. Coins then unlock a chapter or a whole story, and that part never touches the provider — it is the wallet spending what is in it. The pack purchase goes through a small provider interface (`js/core/payments.js`): a provider has `purchase({ sku, title, coins, price, currency })` and returns `paid`, `cancelled` or `failed`. Today the only provider is the test one, whose packs carry no money price at all, because this site has none to quote.
+
+To take real money the paid pages must stop being public files, which means adding a small server, and the wallet balance must move to that server too — a balance kept in the browser is a balance the reader can edit. Options, from least to most work:
 
 1. **Payment links + a tiny serverless function** (Stripe Payment Links, LemonSqueezy, Paddle): the function receives the payment webhook, and serves the paid pages of that story only to a buyer with a valid signed token. Free pages stay on GitHub Pages.
 2. **Serverless backend** (Cloudflare Workers + KV/R2, Vercel or Netlify functions with a small database): stores purchases per account or per email link, checks them, and returns paid pages. Pages move out of `data/stories/` into private storage at publish time.
@@ -123,9 +183,17 @@ In every option the publish step would write only the free pages to the public s
 
 ## The workshop
 
-Each story carries a **readiness** card: title, author, description, cover, pages with text and status, with the paywall position beside them. Each missing item is a link to the field that needs it. Separately, the dot meter beside every story in the rail shows one dot per page — filled where something is written, a hollow ring where the page is empty, hatched where it sits behind the paywall.
+Each story carries a **readiness** card: title, author, description, cover, pages with text and status, with three facts beside them — how the story is divided into chapters, whether it is finished, and where the paid part starts. Each missing item is a link to the field that needs it. Separately, the dot meter beside every story in the rail shows one dot per page — filled where something is written, a hollow ring where the page is empty, hatched where it sits behind the paywall.
+
+**Chapters** live in the «Главы» tab: the rail lists them, the open one shows its pages, and the card above the page editor holds that chapter's title, its free/paid switch and its price. A story that has no chapters shows one row, «Все страницы», with its pages under it and a **«Разделить на главы»** button: pressing it turns the free pages into the first chapter and the paid ones into the second, so exactly the same pages stay locked and nobody loses a story they bought. A page moves between chapters with the «Перенести в главу» select under the editor.
+
+**Подборки** (collections) are the rows on the home page: a name, an optional line under it, and the stories the owner picked, in the order they picked them. This is what the site shows instead of pretending to know what is popular.
 
 The workshop has its own theme and language, chosen from the globe button in its top bar and kept in that browser. On a phone the story list and the editor take turns, with «Все истории» to go back.
+
+## What the site does not claim
+
+Those commercial serial platforms show ratings, view counts, "10K readers" and personalised recommendations. All of that needs a server and real users, which a static site does not have, so none of it is here and none of it is simulated. What the home page shows comes from three honest sources only: the collections and badges the owner set by hand, the dates in the data, and this reader's own progress and purchases. «Похожие истории» is plain overlap of genre and tags, with no claim of being a recommendation.
 
 ## Languages
 
