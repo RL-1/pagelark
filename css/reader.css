@@ -526,3 +526,145 @@ body[data-view='r'] .toast { bottom: calc(84px + var(--safe-bottom)); }
 .stepper-sample { font-family: var(--serif); min-width: 3em; text-align: center; }
 .buy-sheet p { font: 400 17px/1.6 var(--serif); margin: 14px 0 22px; }
 .sheet-actions { display: grid; gap: 12px; }
+
+/* ---------- Chapters, the wallet and the chapter paywall ----------
+   Added with the serial structure: a story holds chapters, a chapter holds pages,
+   and a chapter is unlocked with coins. Same world as the rest — tone and space
+   for rank, Ember only on money and the lock, one pale card per screen. */
+
+/* Continue reading, with the weight a serial reader needs. */
+.cont-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.cont-item {
+  display: grid; grid-template-columns: 54px minmax(0, 1fr); grid-template-areas: 'cover text' 'go go';
+  gap: 12px 14px; align-items: center; padding: 14px; background: var(--surface); border-radius: var(--r-lg);
+}
+.cont-cover { grid-area: cover; display: block; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; box-shadow: var(--shadow-cover); background: var(--surface-2); }
+.cont-cover .cover { width: 100%; height: 100%; object-fit: cover; }
+.cont-text { grid-area: text; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; }
+.cont-title { margin: 0; font: 600 15.5px/1.25 var(--sans); letter-spacing: -0.025em; }
+.cont-title a { text-decoration: none; }
+.cont-title a:hover { color: var(--muted); }
+.cont-where { display: flex; align-items: center; gap: 7px; margin: 0; font: 500 12.5px/1.3 var(--sans); color: var(--muted); flex-wrap: wrap; }
+.cont-where b { color: var(--text); font-weight: 600; }
+.cont-bar { display: block; max-width: 260px; color: var(--text); }
+.cont-bar .meter { --meter-gap: 3px; --meter-cap: 11px; }
+.cont-go { grid-area: go; justify-self: start; }
+@media (min-width: 620px) {
+  .cont-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .cont-item { grid-template-columns: 54px minmax(0, 1fr); grid-template-areas: 'cover text' 'go go'; }
+}
+@media (min-width: 1000px) {
+  .cont-item { grid-template-columns: 62px minmax(0, 1fr) auto; grid-template-areas: 'cover text go'; gap: 18px; padding: 16px 18px; }
+  .cont-go { justify-self: end; }
+}
+
+.row-heading { min-width: 0; }
+.row-note { margin: 4px 0 0; font: 400 13.5px/1.45 var(--sans); color: var(--muted); max-width: 54ch; }
+.card-upd { display: block; margin-top: 3px; font: 500 12px/1.3 var(--sans); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cchip-done { font-weight: 600; }
+.cchip-done .icon-xs { width: 12px; height: 12px; }
+.pilltag-state .icon-xs { color: var(--muted); }
+.tp-upd { display: flex; align-items: center; gap: 7px; margin: 12px 0 0; font: 500 12.5px/1.3 var(--sans); color: var(--muted); }
+.tp-upd .icon-xs { color: var(--faint); }
+
+/* The chapter list. Each chapter is a calm card that opens on its pages. */
+.chlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.chrow { list-style: none; }
+.chbox { background: var(--surface); border-radius: var(--r-lg); }
+.chrow-in {
+  list-style: none; display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 12px 16px;
+  cursor: pointer; border-radius: var(--r-lg);
+}
+.chrow-in::-webkit-details-marker { display: none; }
+.chrow-in:hover { background: var(--surface-2); }
+.chrow-n {
+  display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%;
+  font: 600 13px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--muted); background: var(--surface-2);
+}
+.chrow.is-read .chrow-n { color: var(--faint); }
+.chrow.is-here .chrow-n { background: var(--solid); color: var(--solid-ink); }
+.chrow-text { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.chrow-title { font: 600 15px/1.3 var(--sans); letter-spacing: -0.024em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chrow-meta { display: flex; align-items: center; gap: 8px; font: 500 12.5px/1.2 var(--sans); color: var(--muted); flex-wrap: wrap; }
+.chrow-free { color: var(--muted); }
+.chrow-open { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.chrow-price { display: inline-flex; align-items: center; gap: 6px; color: var(--ember-text); font-weight: 600; }
+.chrow-price .icon-xs, .chrow-price .price .icon-s { color: var(--ember); }
+.chrow-mark { flex: none; color: var(--muted); font: 600 12px/1 var(--sans); }
+.chrow-mark.is-here { padding: 5px 10px; border-radius: var(--r-pill); background: var(--surface-3); color: var(--text); }
+.chrow-chev { flex: none; color: var(--muted); transition: transform 240ms var(--ease-out); }
+.chbox[open] > .chrow-in .chrow-chev { transform: rotate(180deg); }
+.chbox[open] > .chrow-in { background: var(--surface-2); border-radius: var(--r-lg) var(--r-lg) 0 0; }
+.chbody { padding: 4px 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; }
+.chbody .plist { width: 100%; }
+.chbody-note { margin: 6px 2px; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.chrow.is-locked .chrow-title { color: var(--muted); }
+
+/* The quiet card between two chapters in the reader. */
+.chcard { display: grid; justify-items: center; text-align: center; padding-top: 16vh; gap: 10px; }
+.chcard-num { --num-size: 56px; color: var(--page-ink); }
+.chcard-num .num-unit { color: var(--page-muted); }
+.chcard-title { margin: 2px 0 0; font: 600 1.6em/1.14 var(--serif); letter-spacing: -0.02em; text-wrap: balance; color: var(--page-ink); }
+.chcard-meta { margin: 0; font: 500 13px/1.3 var(--sans); color: var(--page-muted); }
+.chcard-rule { width: 48px; height: 1px; margin-top: 14px; background: var(--page-muted); opacity: 0.4; }
+
+/* The chapter paywall: the same pale card, now counting chapters. */
+.pw-ch { margin: -2px 0 10px; font: italic 300 17px/1.35 var(--serif); color: var(--pale-muted); }
+.pw-balance { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 10px; margin: 0 0 18px; font: 500 13px/1.4 var(--sans); color: var(--pale-muted); }
+.pw-balance b { color: var(--pale-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pw-short { color: var(--ember-text); font-weight: 600; }
+.pw-whole { min-width: min(100%, 290px); margin-top: 10px; gap: 10px; }
+.pw-whole-price { display: inline-flex; }
+.pw-bundle { margin: 12px 0 0; font: 500 12.5px/1.45 var(--sans); color: var(--pale-muted); max-width: 26em; }
+.pw-card .pw-buy + .pw-whole { margin-top: 10px; }
+/* The chapter paywall carries two actions and a balance, so it sets a tighter rhythm
+   and keeps the test-mode tag in reach of the button. */
+.pw-card-chapter { padding: 22px 22px 20px; }
+.pw-card-chapter .pw-art { width: min(104px, 30vw); margin-bottom: 16px; }
+.pw-card-chapter .pw-title { font-size: 22px; }
+.pw-card-chapter .pw-body { margin-bottom: 18px; font-size: 14px; }
+.pw-card-chapter .pw-gauge { margin-bottom: 18px; }
+.pw-card-chapter .pw-rest { margin: 0 0 14px; }
+.pw-card-chapter .pw-rest .num { --num-size: 40px; }
+.pw-card-chapter .pw-note { margin-top: 14px; }
+
+/* ---------- Library tabs and the wallet ---------- */
+
+.libtabs { margin-bottom: 4px; flex-wrap: wrap; row-gap: 8px; }
+.libtab {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; flex: none;
+  background: var(--surface); color: var(--muted); font: 600 14.5px/1 var(--sans); letter-spacing: -0.02em;
+  border-radius: var(--r-pill); text-decoration: none; transition: background-color 160ms, color 160ms;
+}
+.libtab:hover { color: var(--text); }
+.libtab[aria-current='page'] { background: var(--solid); color: var(--solid-ink); }
+.library .shelf { margin-top: 18px; }
+
+.wal { max-width: 760px; }
+.wal-card { background: var(--surface); border-radius: var(--r-xl); padding: 24px 22px; display: grid; gap: 18px; justify-items: start; }
+.wal-num { --num-size: 50px; }
+.wal-act { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.wal-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); max-width: 46ch; }
+.wal-log { list-style: none; margin: 0; padding: 0; }
+.wal-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 10px 2px; box-shadow: inset 0 -1px 0 var(--line); }
+.wal-row-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; min-width: 0; }
+.wal-row-text b { font: 600 14.5px/1.3 var(--sans); letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wal-row-text i { font-style: normal; font: 500 12.5px/1.3 var(--sans); color: var(--muted); }
+.wal-delta { display: inline-flex; align-items: center; gap: 5px; font: 600 15px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--muted); flex: none; }
+.wal-delta.is-plus { color: var(--text); }
+.wal-delta .icon-xs { color: var(--ember); }
+.wal-empty { margin: 0; color: var(--muted); font-size: 14px; }
+
+/* The one surface where money could enter: the test coin packs. */
+.topup p { margin: 14px 0 20px; font: 400 16px/1.6 var(--serif); }
+.packs { display: grid; gap: 10px; }
+.pack {
+  display: flex; align-items: center; justify-content: center; min-height: 72px; padding: 0 20px; border: 0;
+  border-radius: var(--r-lg); background: transparent; color: var(--pale-ink);
+  box-shadow: inset 0 0 0 1px var(--pale-line); transition: box-shadow 160ms, transform 160ms var(--ease-out);
+}
+.pack:hover { box-shadow: inset 0 0 0 1.5px var(--pale-ink); }
+.pack:active { transform: scale(0.985); }
+.pack-n { --num-size: 32px; }
+.pack-n .num-unit { color: var(--pale-muted); }
+@media (min-width: 520px) { .packs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

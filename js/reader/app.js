@@ -1,12 +1,15 @@
-// Pagelark reader: home shelves, catalog, title page, paged reader with paywall, library.
-// Hash routes: #/  #/catalog[?genre=&sort=&q=]  #/s/<slug>  #/r/<slug>/<page>  #/library
+// Pagelark reader: home shelves, catalog, title page, paged reader with chapter
+// paywalls, wallet and library.
+// Hash routes: #/  #/catalog[?genre=&sort=&q=]  #/s/<slug>  #/r/<slug>/<page>  #/library[?tab=]
 // ?preview=1 turns the page into the admin's live preview (fed by postMessage).
 
 import { createI18n, detectLang, UI_LANGS } from '../core/i18n.js';
 import { createProgressStore, createPrefs } from '../core/progress.js';
-import { TestPaymentProvider, createPurchaseStore, buyStory } from '../core/payments.js';
-import { filterCatalog, sortCatalog, homeRows, facets, wasUpdated, SORTS, FREE_STEPS, TYPES } from '../core/catalog.js';
-import { readerSlots, freePages, isPaidStory, paidPages, clampReadable, pageCount } from '../core/paywall.js';
+import { TestPaymentProvider, createPurchaseStore, buyCoins, buyStory, unlockChapter } from '../core/payments.js';
+import { createWallet, createUnlockStore, COIN_PACKS } from '../core/wallet.js';
+import { filterCatalog, sortCatalog, homeRows, facets, wasUpdated, similarStories, completionOf, SORTS, FREE_STEPS, TYPES } from '../core/catalog.js';
+import { readerSlots, freePages, isPaidStory, paidPages, clampReadable, pageCount, chapterCount, slotForChapter } from '../core/paywall.js';
+import { chaptersOf, chapterUnlocked, chapterOfPage } from '../core/chapters.js';
 import { renderPageText, excerpt } from '../core/format.js';
 import { esc, icon, arrow, meterHtml, priceHtml, priceText, toast, openSheet, prefersReducedMotion, blankCoverHtml } from '../ui.js';
 
@@ -14,27 +17,19 @@ const app = document.getElementById('app');
 const prefs = createPrefs();
 const progress = createProgressStore();
 const purchases = createPurchaseStore();
+const wallet = createWallet();
+const unlocks = createUnlockStore();
 const i18n = createI18n(prefs.get().lang || detectLang());
 const t = i18n.t;
 const PREVIEW = new URLSearchParams(location.search).has('preview');
 const FONT_STEPS = [16, 17, 18, 20, 22, 24];
 const THEMES = ['dark', 'light', 'sepia'];
 
-const provider = new TestPaymentProvider({
-  confirm: (item) =>
-    openSheet(
-      `<div class="sheet-head"><h2>${esc(t('buy.title'))}</h2><button class="iconbtn" data-close="false" aria-label="${esc(t('reader.close'))}">${icon('close')}</button></div>
-       <div class="sheet-body buy-sheet">
-         <span class="testtag">${esc(t('app.testMode'))}</span>
-         <p>${esc(t('buy.body', { title: item.title, price: priceText(t, item.price, item.currency) }))}</p>
-         <div class="sheet-actions">
-           <button class="btn btn-accent" data-close="true" autofocus>${esc(t('buy.confirm'))}</button>
-           <button class="btn btn-quiet" data-close="false">${esc(t('buy.cancel'))}</button>
-         </div>
-       </div>`,
-      { label: t('buy.title'), cls: 'on-pale' },
-    ).then((v) => v === true),
-});
+/* The provider is the only way money could ever enter: it sells coins, and coins
+   then open chapters and whole stories. The pack sheet below is its confirmation
+   surface, so the test provider adds no second dialog; a real provider would open
+   its checkout here instead. */
+const provider = new TestPaymentProvider({ confirm: async () => true });
 
 /* ---------------- data ---------------- */
 
@@ -47,10 +42,11 @@ async function loadCatalog() {
   // A buster that changes once a minute keeps the wait short without asking for the file on every view.
   const bust = Math.floor(Date.now() / 60000);
   const res = await fetch(new URL(`data/catalog.json?v=${bust}`, document.baseURI), { cache: 'no-cache' });
-  if (res.status === 404) return (catalog = { stories: [] });
+  if (res.status === 404) return (catalog = { stories: [], collections: [] });
   if (!res.ok) throw new Error(res.status);
   catalog = await res.json();
   if (!Array.isArray(catalog.stories)) catalog.stories = [];
+  if (!Array.isArray(catalog.collections)) catalog.collections = [];
   return catalog;
 }
 
@@ -68,8 +64,13 @@ async function loadStory(slug) {
 
 const media = (path) => (path ? new URL(path, document.baseURI).href : '');
 const owned = (slug) => purchases.has(slug);
+/** What this reader may open in a story: the whole thing, plus the chapters they unlocked. */
+const access = (slug) => ({ owned: owned(slug), unlocked: unlocks.list(slug) });
 const storyType = (s) => (TYPES.includes(s.type) ? s.type : 'story');
 const spot = (s) => esc(s.accent || '#c4583a');
+const coinsText = (n) => `${n}\u00a0${i18n.tp('unit.coins', n)}`;
+/** A story is finished when the reader turned its last page. */
+const isFinished = (s, prog) => Boolean(prog) && pageCount(s) > 0 && prog.page >= pageCount(s) - 1;
 
 /* ---------------- chrome ---------------- */
 
@@ -122,7 +123,7 @@ function footer() {
   return `<footer class="foot"><div class="wrap">
     <div class="fband">
       ${item('pages', 'band.free', 'band.freeSub')}
-      ${item('star', 'band.test', 'band.testSub')}
+      ${item('coin', 'band.test', 'band.testSub')}
       ${item('globe', 'band.langs', 'band.langsSub')}
       ${item('moon', 'band.themes', 'band.themesSub')}
     </div>
@@ -217,6 +218,60 @@ function openReaderSettings() {
   );
 }
 
+/* ---------------- the wallet ---------------- */
+
+/** The one place money enters: a pack of test coins. */
+async function openTopUp() {
+  const picked = await openSheet(
+    `<div class="sheet-head"><h2>${esc(t('wallet.topUpTitle'))}</h2><button class="iconbtn" data-close aria-label="${esc(t('reader.close'))}">${icon('close')}</button></div>
+     <div class="sheet-body topup">
+       <span class="testtag">${esc(t('app.testMode'))}</span>
+       <p>${esc(t('wallet.topUpBody'))}</p>
+       <div class="packs">
+         ${COIN_PACKS.map((n, i) => `<button class="pack" data-close="${n}"${i === 0 ? ' autofocus' : ''}>
+           <span class="num pack-n">${n}${icon('coin', 'icon-s')}<span class="num-unit">${esc(i18n.tp('unit.coins', n))}</span></span>
+         </button>`).join('')}
+       </div>
+     </div>`,
+    { label: t('wallet.topUpTitle'), cls: 'on-pale' },
+  );
+  const n = Number(picked);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const r = await buyCoins({ provider, wallet, coins: n, title: t('wallet.topUpTitle') });
+  if (r.status === 'paid') toast(t('wallet.topUpDone'));
+  else if (r.status === 'failed') toast(t('buy.failed'));
+  return r;
+}
+
+function walletCard() {
+  const balance = wallet.balance();
+  return `<section class="wal" aria-labelledby="wal-h">
+    <h2 class="shelf-h" id="wal-h">${esc(t('wallet.balance'))}</h2>
+    <div class="wal-card">
+      <span class="num wal-num">${balance}${icon('coin', 'icon-s')}<span class="num-unit">${esc(i18n.tp('unit.coins', balance))}</span></span>
+      <div class="wal-act">
+        <button class="btn btn-accent" data-act="topup">${esc(t('wallet.topUp'))}</button>
+        <span class="testtag">${esc(t('app.testMode'))}</span>
+      </div>
+      <p class="wal-note">${esc(t('wallet.note'))}</p>
+    </div>
+    <h2 class="shelf-h">${esc(t('wallet.history'))}</h2>
+    ${wallet.history().length
+      ? `<ul class="wal-log">${wallet.history().map((e) => {
+          const what = e.kind === 'topup' ? t('wallet.kind.topup')
+            : e.kindOf === 'chapter' ? t('wallet.kind.chapter', { n: e.chapterNumber ?? 1 })
+            : t('wallet.kind.story');
+          const name = e.kind === 'topup' ? '' : String(e.title || e.slug || '');
+          return `<li class="wal-row">
+            <span class="wal-row-text"><b>${esc(name || what)}</b><i>${esc(name ? `${what} · ${i18n.date(e.at)}` : i18n.date(e.at))}</i></span>
+            <span class="wal-delta${e.delta > 0 ? ' is-plus' : ''}">${e.delta > 0 ? '+' : '−'}${Math.abs(e.delta)}${icon('coin', 'icon-xs')}</span>
+          </li>`;
+        }).join('')}</ul>`
+      : `<p class="wal-empty">${esc(t('wallet.historyEmpty'))}</p>`}
+    ${balance || wallet.history().length ? `<p class="reset-row"><button class="textlink" data-act="reset-wallet">${esc(t('wallet.reset'))}</button></p>` : ''}
+  </section>`;
+}
+
 /* ---------------- cards ---------------- */
 
 /** The gauge under a cover: how much of this story is free, as dots and a word. */
@@ -238,39 +293,71 @@ function coverHtml(s, cls = 'cover', lazy = true) {
 }
 
 /** meta: optional line under the title in place of genre and language. */
-function cardHtml(s, { meta = '', size = '' } = {}) {
+function cardHtml(s, { meta = '', size = '', upd = true } = {}) {
   const prog = progress.get(s.slug);
   const total = pageCount(s);
   const bar = prog && total ? `<span class="cbar" aria-hidden="true"><span style="width:${Math.round(((prog.page + 1) / total) * 100)}%"></span></span>` : '';
+  const done = completionOf(s) === 'complete'
+    ? `<span class="cchip cchip-done">${icon('seal', 'icon-xs')}${esc(t('status.complete'))}</span>` : '';
   return `<li class="card${size ? ' card-' + size : ''}" style="--spot:${spot(s)}">
     <a class="card-link" href="#/s/${encodeURIComponent(s.slug)}">
       <span class="card-cover">${coverHtml(s)}
-        <span class="cbadge">${esc(t('type.' + storyType(s)))}</span>${bar}
+        <span class="cbadge">${esc(t('type.' + storyType(s)))}</span>${done}${bar}
       </span>
       ${cardGauge(s)}
       <span class="card-title" lang="${esc(s.lang)}">${esc(s.title)}</span>
       <span class="card-meta">${meta || `${esc(t('genre.' + s.genre))}<span class="dot" aria-hidden="true"></span>${esc(t('langshort.' + s.lang))}`}</span>
+      ${upd && wasUpdated(s) ? `<span class="card-upd">${esc(t('card.updatedShort', { date: i18n.date(s.updatedAt) }))}</span>` : ''}
     </a>
   </li>`;
 }
 
 /* ---------------- home ---------------- */
 
+/**
+ * Continue reading, given the weight a serial reader needs: which chapter, how
+ * far in, and the way straight back to the page they stopped on.
+ */
+function contItem(s) {
+  const prog = progress.get(s.slug);
+  const acc = access(s.slug);
+  const total = pageCount(s);
+  const page = (prog?.page ?? 0) + 1;
+  const read = Math.min(page, total);
+  // Which chapter this reader stopped in is theirs to know: the reader wrote it down.
+  const chapters = chapterCount(s) > 1 && prog?.chapter && prog?.chapters > 1;
+  return `<li class="cont-item" style="--spot:${spot(s)}">
+    <a class="cont-cover" href="#/s/${encodeURIComponent(s.slug)}" tabindex="-1" aria-hidden="true">${coverHtml(s, 'cover', false)}</a>
+    <div class="cont-text">
+      <h3 class="cont-title"><a href="#/s/${encodeURIComponent(s.slug)}" lang="${esc(s.lang)}">${esc(s.title)}</a></h3>
+      <p class="cont-where">${chapters ? `<b>${esc(t('chapter.of', { n: prog.chapter, total: prog.chapters }))}</b><span class="dot" aria-hidden="true"></span>` : ''}${esc(t('card.at', { n: page, total }))}</p>
+      <span class="cont-bar">${meterHtml({ total: Math.max(1, total), filled: read, locked: acc.owned ? 0 : paidPages(s), max: 16 })}</span>
+    </div>
+    <a class="btn btn-accent btn-sm cont-go" href="#/r/${encodeURIComponent(s.slug)}/${(prog?.page ?? 0) + 1}">${esc(t('story.continue', { n: page }))}${arrow()}</a>
+  </li>`;
+}
+
 function rowHtml(row) {
-  const title = row.id === 'genre' ? t('genre.' + row.genre) : t('home.' + row.id);
+  if (row.id === 'continue') {
+    return `<section class="row row-continue" aria-labelledby="row-continue">
+      <div class="row-head wrap"><h2 id="row-continue">${esc(t('home.continue'))}</h2></div>
+      <ul class="cont-list wrap">${row.items.slice(0, 4).map(contItem).join('')}</ul>
+    </section>`;
+  }
+  const title = row.id === 'genre' ? t('genre.' + row.genre) : row.id === 'collection' ? row.collection.title : t('home.' + row.id);
+  const note = row.id === 'collection' ? String(row.collection.note || '') : '';
   const more = { new: '#/catalog?sort=new', updated: '#/catalog?sort=updated', genre: `#/catalog?genre=${row.genre}` }[row.id];
   const items = row.items.map((s) => {
-    if (row.id === 'continue') {
-      const p = progress.get(s.slug);
-      return cardHtml(s, { meta: esc(t('card.at', { n: (p?.page ?? 0) + 1, total: pageCount(s) })) });
-    }
-    if (row.id === 'updated') return cardHtml(s, { meta: `${icon('clock', 'icon-xs')}<span aria-hidden="true">${esc(i18n.date(s.updatedAt))}</span><span class="sr-only">${esc(t('card.updated', { date: i18n.date(s.updatedAt) }))}</span>` });
-    return cardHtml(s, { size: row.id === 'popular' ? 'lg' : '' });
+    if (row.id === 'updated') return cardHtml(s, { meta: `${icon('clock', 'icon-xs')}<span aria-hidden="true">${esc(i18n.date(s.updatedAt))}</span><span class="sr-only">${esc(t('card.updated', { date: i18n.date(s.updatedAt) }))}</span>`, upd: false });
+    return cardHtml(s, { size: row.id === 'popular' || row.id === 'collection' ? 'lg' : '' });
   }).join('');
-  const id = `row-${row.id}${row.genre ? '-' + row.genre : ''}`;
+  const id = `row-${row.id}${row.genre ? '-' + row.genre : ''}${row.collection ? '-' + row.collection.id : ''}`;
   return `<section class="row row-${row.id}" aria-labelledby="${id}">
     <div class="row-head wrap">
-      <h2 id="${id}">${esc(title)}</h2>
+      <div class="row-heading">
+        <h2 id="${id}" lang="${row.id === 'collection' ? '' : esc(i18n.lang)}">${esc(title)}</h2>
+        ${note ? `<p class="row-note">${esc(note)}</p>` : ''}
+      </div>
       <div class="row-tools">
         ${more ? `<a class="row-more" href="${more}">${esc(t('home.seeAll'))}${arrow()}</a>` : ''}
         <button class="row-arrow" data-scroll="-1" aria-label="${esc(t('home.scrollPrev'))}" tabindex="-1">${icon('back', 'icon-s')}</button>
@@ -288,13 +375,15 @@ function rowHtml(row) {
  */
 function debutItem(s) {
   const prog = progress.get(s.slug);
-  const own = owned(s.slug);
+  const acc = access(s.slug);
+  const own = acc.owned;
   const paid = isPaidStory(s);
   const total = pageCount(s);
-  const resumeAt = prog ? clampReadable(s, prog.page, own) : 0;
+  const resumeAt = prog ? clampReadable(s, prog.page, acc) : 0;
   const canResume = prog && prog.page > 0 && resumeAt > 0 && resumeAt < total;
   const href = `#/s/${encodeURIComponent(s.slug)}`;
   const blurb = String(s.description || '').trim();
+  const chs = chapterCount(s);
   return `<li class="debut-item" style="--spot:${spot(s)}">
     <a class="debut-cover" href="${href}" tabindex="-1" aria-hidden="true">${coverHtml(s, 'cover', false)}<span class="cbadge">${esc(t('type.' + storyType(s)))}</span></a>
     <div class="debut-head">
@@ -303,7 +392,7 @@ function debutItem(s) {
     </div>
     <div class="debut-body">
       ${blurb ? `<p class="debut-desc" lang="${esc(s.lang)}">${esc(excerpt(blurb, 180))}</p>` : ''}
-      <p class="debut-tags"><span class="pilltag">${esc(t('genre.' + s.genre))}</span><span class="pilltag">${esc(t('langshort.' + s.lang))}</span><span class="pilltag">${esc(t('pages', { n: total }))}</span></p>
+      <p class="debut-tags"><span class="pilltag">${esc(t('genre.' + s.genre))}</span><span class="pilltag">${esc(t('status.' + completionOf(s)))}</span>${chs > 1 ? `<span class="pilltag">${esc(i18n.tp('card.chapters', chs))}</span>` : ''}<span class="pilltag">${esc(t('pages', { n: total }))}</span></p>
       <div class="gauge debut-gauge">
         ${meterHtml({ total, filled: own ? total : paid ? freePages(s) : total, locked: own || !paid ? 0 : paidPages(s), cls: 'meter-lg' })}
         <p class="gauge-legend">
@@ -345,8 +434,9 @@ function emptyShelf() {
 
 async function viewHome() {
   const cat = await loadCatalog();
-  const reading = progress.all().filter((p) => p.page > 0 || owned(p.slug));
-  const rows = homeRows(cat.stories, { reading });
+  const bySlug = new Map(cat.stories.map((s) => [s.slug, s]));
+  const reading = progress.all().filter((p) => (p.page > 0 || owned(p.slug)) && !isFinished(bySlug.get(p.slug), p));
+  const rows = homeRows(cat.stories, { reading, collections: cat.collections || [] });
   app.innerHTML = `${topbar('home')}
   <main class="home">
     ${cat.stories.length
@@ -363,6 +453,7 @@ function bindStrips() {
     const strip = row.querySelector('.strip');
     const prev = row.querySelector('[data-scroll="-1"]');
     const next = row.querySelector('[data-scroll="1"]');
+    if (!strip || !prev || !next) continue;
     const update = () => {
       prev.disabled = strip.scrollLeft < 4;
       next.disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4;
@@ -413,7 +504,7 @@ document.addEventListener('submit', (e) => {
 
 /* ---------------- catalog ---------------- */
 
-const EMPTY_FILTERS = { q: '', genre: '', lang: '', type: '', free: '', sort: 'shelf' };
+const EMPTY_FILTERS = { q: '', genre: '', lang: '', type: '', free: '', completion: '', sort: 'shelf' };
 const filters = { ...EMPTY_FILTERS };
 let drawGridFn = null;
 
@@ -426,14 +517,14 @@ function chipGroup(name, label, values, labelOf) {
 }
 
 function activeFilterCount() {
-  return ['genre', 'lang', 'type', 'free'].filter((k) => filters[k]).length;
+  return ['genre', 'lang', 'type', 'free', 'completion'].filter((k) => filters[k]).length;
 }
 
 async function viewCatalog(query) {
   const cat = await loadCatalog();
   if (query) {
     Object.assign(filters, EMPTY_FILTERS);
-    for (const k of ['q', 'genre', 'lang', 'type', 'free', 'sort']) if (query.has(k)) filters[k] = query.get(k);
+    for (const k of ['q', 'genre', 'lang', 'type', 'free', 'completion', 'sort']) if (query.has(k)) filters[k] = query.get(k);
   }
   if (!SORTS.includes(filters.sort)) filters.sort = 'shelf';
   const f = facets(cat.stories);
@@ -459,6 +550,7 @@ async function viewCatalog(query) {
           <summary>${icon('sliders', 'icon-s')}<span>${esc(t('catalog.filters'))}</span><span class="fcount" id="fcount"></span>${icon('chevron', 'icon-s fchev')}</summary>
           <div class="fbody">
             ${chipGroup('genre', t('catalog.genre'), f.genres, (v) => t('genre.' + v))}
+            ${chipGroup('completion', t('catalog.status'), f.completions, (v) => t('status.' + v))}
             ${chipGroup('type', t('catalog.type'), f.types, (v) => t('type.' + v))}
             ${chipGroup('lang', t('catalog.lang'), f.langs, (v) => t('langname.' + v))}
             <fieldset class="fgroup"><legend>${esc(t('catalog.freePages'))}</legend><div class="chips">
@@ -524,82 +616,169 @@ app.addEventListener('click', (e) => {
 /* ---------------- title page ---------------- */
 
 function facts(s) {
+  const chs = chapterCount(s);
   const rows = [
     ['story.type', esc(t('type.' + storyType(s)))],
+    ['catalog.status', esc(t('status.' + completionOf(s)))],
     ['story.genre', esc(t('genre.' + s.genre))],
     ['story.lang', esc(t('langname.' + s.lang))],
-    ['story.length', esc(t('pages', { n: pageCount(s) }))],
-    ['story.free', isPaidStory(s) ? esc(t('pages', { n: freePages(s) })) : esc(t('card.allFree'))],
   ];
+  if (chs > 1) rows.push(['story.chapterCount', String(chs)]);
+  rows.push(['story.length', esc(t('pages', { n: pageCount(s) }))]);
+  rows.push(['story.free', isPaidStory(s) ? esc(t('pages', { n: freePages(s) })) : esc(t('card.allFree'))]);
   if (isPaidStory(s)) rows.push(['story.price', priceHtml(t, s.price, s.currency)]);
   if (s.createdAt) rows.push(['story.added', esc(i18n.date(s.createdAt))]);
   if (wasUpdated(s)) rows.push(['story.updated', esc(i18n.date(s.updatedAt))]);
   return `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${esc(t(k))}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 }
 
-function pagesList(s) {
-  const total = pageCount(s);
-  const free = freePages(s);
+/** The pale strip that says where the paid part starts. One per screen, by design. */
+function gateRow(s, { chapters = false } = {}) {
   const own = owned(s.slug);
-  const paid = isPaidStory(s);
+  const rest = paidPages(s);
+  return `<li class="pgate on-pale${own ? ' is-open' : ''}">
+    <span class="pgate-icon">${icon(own ? 'unlock' : 'lock', 'icon-s')}</span>
+    <span class="pgate-text"><b>${esc(chapters && !own ? t('paywall.title') : t('story.paidPart', { rest: t('pages', { n: rest }) }))}</b><span>${esc(t(own ? 'story.ownedHint' : 'story.paidHint'))}</span></span>
+    ${own ? '' : `<span class="pgate-price">${priceHtml(t, s.price, s.currency)}</span>`}
+  </li>`;
+}
+
+/** The flat page list: what a story with no chapters has always shown. */
+function pageRows(s, chapter, { gate = true, acc = access(s.slug) } = {}) {
   const prog = progress.get(s.slug);
   const readUpTo = prog ? prog.page : -1;
-  const href = (i) => `#/r/${encodeURIComponent(s.slug)}/${i + 1}`;
+  const paid = isPaidStory(s);
   let out = '';
-  for (let i = 0; i < total; i++) {
-    if (paid && i === free) {
-      out += `<li class="pgate on-pale${own ? ' is-open' : ''}">
-        <span class="pgate-icon">${icon(own ? 'unlock' : 'lock', 'icon-s')}</span>
-        <span class="pgate-text"><b>${esc(t('story.paidPart', { rest: t('pages', { n: paidPages(s) }) }))}</b><span>${esc(t(own ? 'story.ownedHint' : 'story.paidHint'))}</span></span>
-        ${own ? '' : `<span class="pgate-price">${priceHtml(t, s.price, s.currency)}</span>`}
-      </li>`;
-    }
-    const locked = paid && !own && i >= free;
-    const p = s.pages[i];
-    const label = locked ? esc(t('story.page', { n: i + 1 })) : esc(excerpt(p.text, 84) || t('story.page', { n: i + 1 }));
+  for (let i = 0; i < chapter.pageCount; i++) {
+    const n = chapter.first + i;
+    if (gate && paid && i === chapter.freeUntil && chapter.freeUntil > 0) out += gateRow(s);
+    const locked = !chapterUnlocked(chapter, acc) && i >= chapter.freeUntil;
+    const p = chapter.pages[i];
+    const label = locked ? esc(t('story.page', { n: n + 1 })) : esc(excerpt(p.text, 84) || t('story.page', { n: n + 1 }));
     const end = locked
       ? `<span class="prow-end">${icon('lock', 'icon-s', t('story.locked'))}</span>`
-      : `<span class="prow-end">${p.image ? icon('image', 'icon-s', t('story.withImage')) : ''}${i <= readUpTo ? icon('check', 'icon-s prow-check', t('story.mapRead')) : ''}</span>`;
-    const inner = `<span class="prow-n">${i + 1}</span><span class="prow-text" lang="${esc(s.lang)}">${label}</span>${end}`;
-    out += `<li class="prow${locked ? ' is-locked' : ''}${i <= readUpTo ? ' is-read' : ''}">${locked ? `<span class="prow-in">${inner}</span>` : `<a class="prow-in" href="${href(i)}">${inner}</a>`}</li>`;
+      : `<span class="prow-end">${p.image ? icon('image', 'icon-s', t('story.withImage')) : ''}${n <= readUpTo ? icon('check', 'icon-s prow-check', t('story.mapRead')) : ''}</span>`;
+    const inner = `<span class="prow-n">${n + 1}</span><span class="prow-text" lang="${esc(s.lang)}">${label}</span>${end}`;
+    out += `<li class="prow${locked ? ' is-locked' : ''}${n <= readUpTo ? ' is-read' : ''}">${locked ? `<span class="prow-in">${inner}</span>` : `<a class="prow-in" href="#/r/${encodeURIComponent(s.slug)}/${n + 1}">${inner}</a>`}</li>`;
   }
-  return `<ol class="plist">${out}</ol>`;
+  return out;
+}
+
+function pagesList(s) {
+  const [one] = chaptersOf(s);
+  const paid = isPaidStory(s);
+  // freeUntil 0 puts the gate before the first page, where the loop cannot place it.
+  const head = paid && one.freeUntil === 0 ? gateRow(s) : '';
+  return `<ol class="plist">${head}${pageRows(s, one)}</ol>`;
+}
+
+/** The chapter list: number, title, pages, free or locked with its price, and where you are. */
+function chapterList(s) {
+  const chs = chaptersOf(s);
+  if (chs.length === 1 && chs[0].implicit) return pagesList(s);
+  const acc = access(s.slug);
+  const prog = progress.get(s.slug);
+  const readUpTo = prog ? prog.page : -1;
+  const firstLocked = chs.find((c) => !chapterUnlocked(c, acc));
+  let out = '';
+  for (const ch of chs) {
+    const open = chapterUnlocked(ch, acc);
+    if (!open && firstLocked === ch) out += gateRow(s, { chapters: true });
+    const last = ch.first + ch.pageCount - 1;
+    const read = ch.pageCount > 0 && readUpTo >= last;
+    const here = !read && readUpTo >= ch.first && readUpTo <= last;
+    const mark = read ? `<span class="chrow-mark">${icon('check', 'icon-s', t('chapter.read'))}</span>`
+      : here ? `<span class="chrow-mark is-here">${esc(t('chapter.here'))}</span>`
+      : '';
+    const state = open
+      ? (ch.free ? `<span class="chrow-free">${esc(t('chapter.free'))}</span>` : `<span class="chrow-open">${icon('unlock', 'icon-xs')}${esc(t('chapter.open'))}</span>`)
+      : `<span class="chrow-price">${icon('lock', 'icon-xs')}${priceHtml(t, ch.price, 'coin')}</span>`;
+    const resume = here && readUpTo > ch.first ? readUpTo + 1 : ch.first + 1;
+    out += `<li class="chrow${open ? '' : ' is-locked'}${read ? ' is-read' : ''}${here ? ' is-here' : ''}">
+      <details class="chbox">
+        <summary class="chrow-in">
+          <span class="chrow-n">${ch.number}</span>
+          <span class="chrow-text">
+            <span class="chrow-title" lang="${esc(s.lang)}">${esc(ch.title.trim() || t('chapter.untitled'))}</span>
+            <span class="chrow-meta">${esc(t('pages', { n: ch.pageCount }))}<span class="dot" aria-hidden="true"></span>${state}</span>
+          </span>
+          ${mark}
+          ${icon('chevron', 'icon-s chrow-chev')}
+        </summary>
+        <div class="chbody">
+          ${open && ch.pageCount
+            ? `<ol class="plist">${pageRows(s, ch, { gate: false, acc })}</ol>`
+            : !open ? `<p class="chbody-note">${esc(t('story.paidHint'))}</p>` : `<p class="chbody-note">${esc(t('chapter.pagesList'))}</p>`}
+          <a class="btn btn-quiet btn-sm chbody-go" href="#/r/${encodeURIComponent(s.slug)}/${resume}">${esc(open ? (here && readUpTo > ch.first ? t('story.continue', { n: resume }) : t('chapter.start')) : t('paywall.unlockChapter'))}${arrow()}</a>
+        </div>
+      </details>
+    </li>`;
+  }
+  return `<ol class="chlist">${out}</ol>`;
+}
+
+function similarRow(entries, s) {
+  const like = similarStories(entries, s, { limit: 8 });
+  // A strip holding one card looks like a mistake; two is the smallest honest row.
+  if (like.length < 2) return '';
+  return `<section class="row row-similar" aria-labelledby="row-similar">
+    <div class="row-head wrap"><div class="row-heading"><h2 id="row-similar">${esc(t('story.similar'))}</h2></div>
+      <div class="row-tools">
+        <button class="row-arrow" data-scroll="-1" aria-label="${esc(t('home.scrollPrev'))}" tabindex="-1">${icon('back', 'icon-s')}</button>
+        <button class="row-arrow" data-scroll="1" aria-label="${esc(t('home.scrollNext'))}" tabindex="-1">${icon('next', 'icon-s')}</button>
+      </div>
+    </div>
+    <ul class="strip">${like.map((x) => cardHtml(x)).join('')}</ul>
+  </section>`;
 }
 
 async function viewStory(slug) {
+  const cat = await loadCatalog();
   const s = await loadStory(slug);
   if (!s) return viewNotFound();
-  const own = owned(slug);
+  const acc = access(slug);
+  const own = acc.owned;
   const prog = progress.get(slug);
   const paid = isPaidStory(s);
-  const resumeAt = prog ? clampReadable(s, prog.page, own) : 0;
+  const resumeAt = prog ? clampReadable(s, prog.page, acc) : 0;
   const canResume = prog && prog.page > 0 && resumeAt > 0 && resumeAt < pageCount(s);
   const tags = (s.tags || []).filter(Boolean);
+  const chs = chaptersOf(s);
+  const chapters = !(chs.length === 1 && chs[0].implicit);
+  const openChapters = chs.filter((c) => chapterUnlocked(c, acc)).length;
   app.innerHTML = `${topbar()}
   <div class="tpage" style="--spot:${spot(s)}">
     <div class="tp-backdrop" aria-hidden="true">${s.cover ? `<img src="${esc(media(s.cover))}" alt="">` : ''}</div>
     <div class="tp-head wrap">
       <div class="tp-cover">${coverHtml(s, 'cover', false)}${own ? `<span class="cchip cchip-owned">${icon('check', 'icon-xs')}${esc(t('catalog.owned'))}</span>` : ''}</div>
       <div class="tp-info">
-        <p class="tp-badges"><span class="pilltag">${esc(t('type.' + storyType(s)))}</span><span class="pilltag">${esc(t('genre.' + s.genre))}</span><span class="pilltag">${esc(t('langshort.' + s.lang))}</span></p>
+        <p class="tp-badges"><span class="pilltag">${esc(t('type.' + storyType(s)))}</span><span class="pilltag pilltag-state">${icon(completionOf(s) === 'complete' ? 'seal' : 'clock', 'icon-xs')}${esc(t('status.' + completionOf(s)))}</span><span class="pilltag">${esc(t('genre.' + s.genre))}</span><span class="pilltag">${esc(t('langshort.' + s.lang))}</span></p>
         <h1 class="tp-title" lang="${esc(s.lang)}">${esc(s.title)}</h1>
         ${s.author ? `<p class="tp-author">${esc(s.author)}</p>` : ''}
+        ${wasUpdated(s) ? `<p class="tp-upd">${icon('clock', 'icon-xs')}${esc(t('card.updatedShort', { date: i18n.date(s.updatedAt) }))}</p>` : ''}
       </div>
       <div class="tp-deal">
       <div class="tp-figures">
+        ${chapters ? `<div class="tp-figure">
+          <span class="num">${chs.length}<span class="num-unit">${esc(i18n.tp('card.chapters', chs.length).replace(/^\d+\s*/, ''))}</span></span>
+        </div>` : ''}
         <div class="tp-figure">
           <span class="num">${pageCount(s)}<span class="num-unit">${esc(i18n.tp('unit.pages', pageCount(s)))}</span></span>
         </div>
         ${paid && !own ? `<div class="tp-figure">
-          <span class="num">${s.price}${icon(s.currency === 'coin' ? 'coin' : 'star', 'icon-s')}<span class="num-unit">${esc(t('unit.price'))}</span></span>
-          <span class="sr-only">${esc(priceText(t, s.price, s.currency))}</span>
+          <span class="num">${s.price}${icon('coin', 'icon-s')}<span class="num-unit">${esc(t('unit.price'))}</span></span>
+          <span class="sr-only">${esc(priceText(t, s.price))}</span>
         </div>` : ''}
       </div>
       <div class="gauge tp-gauge">
-        ${meterHtml({ total: pageCount(s), filled: own ? pageCount(s) : freePages(s), locked: own || !paid ? 0 : paidPages(s), cls: 'meter-lg' })}
+        ${chapters
+          ? meterHtml({ total: chs.length, filled: openChapters, locked: chs.length - openChapters, cls: 'meter-lg' })
+          : meterHtml({ total: pageCount(s), filled: own ? pageCount(s) : freePages(s), locked: own || !paid ? 0 : paidPages(s), cls: 'meter-lg' })}
         <p class="gauge-legend">
-          <span><b>${esc(own ? t('catalog.owned') : paid ? t('card.free', { n: freePages(s) }) : t('card.allFree'))}</b></span>
-          ${paid && !own ? `<span class="gauge-locked">${esc(t('story.paidShort', { n: paidPages(s) }))}</span>` : ''}
+          <span><b>${esc(chapters
+            ? (openChapters === chs.length ? t('catalog.owned') : i18n.tp('library.chaptersOwned', openChapters))
+            : own ? t('catalog.owned') : paid ? t('card.free', { n: freePages(s) }) : t('card.allFree'))}</b></span>
+          ${paid && !own ? `<span class="gauge-locked">${esc(chapters ? i18n.tp('chapter.lockedN', chs.length - openChapters) : t('story.paidShort', { n: paidPages(s) }))}</span>` : ''}
         </p>
       </div>
       <div class="tp-actions">
@@ -613,7 +792,7 @@ async function viewStory(slug) {
     <div class="tp-body wrap">
       <div class="tabs" role="tablist" aria-label="${esc(s.title)}">
         <button role="tab" id="tab-about" aria-controls="panel-about" aria-selected="true" data-tab="about">${esc(t('story.tabAbout'))}</button>
-        <button role="tab" id="tab-pages" aria-controls="panel-pages" aria-selected="false" tabindex="-1" data-tab="pages">${esc(t('story.tabPages'))}<span class="tab-n">${pageCount(s)}</span></button>
+        <button role="tab" id="tab-pages" aria-controls="panel-pages" aria-selected="false" tabindex="-1" data-tab="pages">${esc(chapters ? t('story.tabChapters') : t('story.tabPages'))}<span class="tab-n">${chapters ? chs.length : pageCount(s)}</span></button>
       </div>
       <section class="tpanel" role="tabpanel" id="panel-about" aria-labelledby="tab-about">
         ${String(s.description || '').trim() ? `<div class="desc-wrap">
@@ -624,9 +803,10 @@ async function viewStory(slug) {
         ${facts(s)}
       </section>
       <section class="tpanel" role="tabpanel" id="panel-pages" aria-labelledby="tab-pages" hidden>
-        ${pagesList(s)}
+        ${chapterList(s)}
       </section>
     </div>
+    ${similarRow(cat.stories, s)}
   </div>
   ${footer()}`;
 
@@ -659,10 +839,26 @@ async function viewStory(slug) {
   });
 
   app.querySelector('[data-act=buy]')?.addEventListener('click', async () => {
-    const r = await buyStory({ provider, store: purchases, story: s });
-    if (r.status === 'paid') { toast(t('buy.done')); viewStory(slug); }
-    else if (r.status === 'failed') toast(t('buy.failed'));
+    if (await buyWholeStory(s)) viewStory(slug);
   });
+  bindStrips();
+}
+
+/**
+ * Buying the whole story spends coins; when there are not enough, the reader is
+ * offered the test top-up and the purchase goes through straight after.
+ */
+async function buyWholeStory(s) {
+  let r = buyStory({ wallet, store: purchases, story: s });
+  if (r.status === 'short') {
+    toast(i18n.tp('paywall.short', r.need));
+    const top = await openTopUp();
+    if (top?.status !== 'paid') return false;
+    r = buyStory({ wallet, store: purchases, story: s });
+    if (r.status === 'short') { toast(i18n.tp('paywall.short', r.need)); return false; }
+  }
+  if (r.status === 'paid') toast(t(chapterCount(s) > 1 ? 'buy.storyDone' : 'buy.done'));
+  return r.status === 'paid' || r.status === 'already';
 }
 
 function viewNotFound() {
@@ -673,10 +869,15 @@ function viewNotFound() {
 
 let cleanupReader = null;
 
-function leafHtml(story, slot) {
+function leafHtml(story, slot, acc) {
+  const chs = chaptersOf(story);
+  const ch = chs[slot.ci ?? 0] || chs[0];
   if (slot.type === 'page') {
-    const p = story.pages[slot.index];
-    const head = slot.index === 0 ? `<header class="opening"><p class="opening-mark">${icon('mark', 'icon-s')}</p><h1 lang="${esc(story.lang)}">${esc(story.title)}</h1></header>` : '';
+    const p = ch.pages[slot.pi ?? 0] || { text: '', image: '' };
+    const title = ch.title.trim();
+    const head = slot.index === 0
+      ? `<header class="opening"><p class="opening-mark">${icon('mark', 'icon-s')}</p><h1 lang="${esc(story.lang)}">${esc(story.title)}</h1>${chs.length > 1 && !ch.implicit ? `<p class="opening-ch">${esc(t('chapter.n', { n: 1 }))}${title ? ' · ' + esc(title) : ''}</p>` : ''}</header>`
+      : '';
     return `<div class="leaf-inner">
       ${head}
       ${p.image ? `<figure class="plate"><img src="${esc(media(p.image))}" alt="${esc(p.alt || '')}" width="1200" height="800" decoding="async"></figure>` : ''}
@@ -684,22 +885,45 @@ function leafHtml(story, slot) {
       <p class="folio-num" aria-hidden="true">${slot.index + 1}</p>
     </div>`;
   }
+  if (slot.type === 'chapter') {
+    const title = ch.title.trim();
+    return `<div class="leaf-inner chcard">
+      <span class="num chcard-num">${ch.number}<span class="num-unit">${esc(i18n.tp('card.chapters', 1).replace(/^\d+\s*/, ''))}</span></span>
+      <h2 class="chcard-title" lang="${esc(story.lang)}">${esc(title || t('chapter.untitled'))}</h2>
+      <p class="chcard-meta">${esc(t('pages', { n: ch.pageCount }))}${ch.free ? '' : chapterUnlocked(ch, acc) ? ` · ${esc(t('chapter.open'))}` : ` · ${esc(t('chapter.locked'))}`}</p>
+      <span class="chcard-rule" aria-hidden="true"></span>
+    </div>`;
+  }
   if (slot.type === 'paywall') {
-    const rest = paidPages(story);
+    const openChapters = chs.filter((c) => chapterUnlocked(c, acc)).length;
+    const perChapter = chs.filter((c) => !c.free).reduce((n, c) => n + c.price, 0);
+    const balance = wallet.balance();
+    const short = Math.max(0, ch.price - balance);
+    const flat = chs.length === 1 && chs[0].implicit;
+    const rest = flat ? paidPages(story) : ch.pageCount - ch.freeUntil;
     return `<div class="leaf-inner paywall">
-      <div class="pw-card on-pale">
+      <div class="pw-card on-pale${flat ? '' : ' pw-card-chapter'}">
         <div class="pw-art" aria-hidden="true">
           ${story.cover ? `<img class="pw-bg" src="${esc(media(story.cover))}" alt=""><img class="pw-cover" src="${esc(media(story.cover))}" alt="">` : ''}
           <span class="pw-lock"><svg viewBox="0 0 24 24"><path class="pw-shackle" d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.2" fill="currentColor"/></svg></span>
         </div>
-        <h2 class="pw-title">${esc(t('paywall.title'))}</h2>
-        <p class="pw-body">${esc(t('paywall.body', { rest: t('pages', { n: rest }) }))}</p>
+        <h2 class="pw-title">${esc(flat ? t('paywall.title') : t('paywall.chapterTitle'))}</h2>
+        ${flat ? '' : `<p class="pw-ch" lang="${esc(story.lang)}">${esc(t('chapter.n', { n: ch.number }))}${ch.title.trim() ? ' · ' + esc(ch.title.trim()) : ''}</p>`}
+        <p class="pw-body">${esc(flat ? t('paywall.body', { rest: t('pages', { n: rest }) }) : t('paywall.chapterBody', { n: ch.number }))}</p>
         <div class="gauge pw-gauge">
-          ${meterHtml({ total: pageCount(story), filled: freePages(story), locked: rest, cls: 'meter-lg' })}
-          <p class="gauge-legend"><span><b>${esc(t('card.free', { n: freePages(story) }))}</b></span><span class="gauge-locked">${esc(t('story.paidShort', { n: rest }))}</span></p>
+          ${flat
+            ? meterHtml({ total: pageCount(story), filled: freePages(story), locked: rest, cls: 'meter-lg' })
+            : meterHtml({ total: chs.length, filled: openChapters, locked: chs.length - openChapters, cls: 'meter-lg' })}
+          <p class="gauge-legend">
+            <span><b>${esc(flat ? t('card.free', { n: freePages(story) }) : i18n.tp('library.chaptersOwned', openChapters))}</b></span>
+            <span class="gauge-locked">${esc(flat ? t('story.paidShort', { n: rest }) : i18n.tp('chapter.lockedN', chs.length - openChapters))}</span>
+          </p>
         </div>
-        <p class="pw-rest"><span class="num">${story.price}${icon(story.currency === 'coin' ? 'coin' : 'star', 'icon-s')}<span class="num-unit">${esc(t('unit.price'))}</span></span><span class="sr-only">${esc(priceText(t, story.price, story.currency))}</span></p>
-        <button class="btn btn-accent pw-buy" data-act="buy">${esc(t('paywall.buy'))}${arrow()}</button>
+        <p class="pw-rest"><span class="num">${flat ? story.price : ch.price}${icon('coin', 'icon-s')}<span class="num-unit">${esc(t('unit.price'))}</span></span><span class="sr-only">${esc(priceText(t, flat ? story.price : ch.price))}</span></p>
+        <p class="pw-balance">${esc(t('wallet.balance'))}: <b>${esc(coinsText(balance))}</b>${short ? `<span class="pw-short">${esc(i18n.tp('paywall.short', short))}</span>` : ''}</p>
+        <button class="btn btn-accent pw-buy" data-act="buy">${esc(flat ? t('paywall.buy') : t('paywall.unlockChapter'))}${arrow()}</button>
+        ${flat ? '' : `<button class="btn btn-quiet pw-whole" data-act="buy-whole">${t('paywall.buyWhole')}<span class="pw-whole-price">${priceHtml(t, story.price, 'coin')}</span></button>
+        ${perChapter > story.price ? `<p class="pw-bundle">${esc(t('paywall.bundleCheaper'))}</p>` : ''}`}
         <p class="pw-note"><span class="testtag">${esc(t('app.testMode'))}</span><span>${esc(t('paywall.note'))}</span></p>
         <button class="textlink" data-act="prev">${esc(t('paywall.back'))}</button>
       </div>
@@ -714,18 +938,20 @@ function leafHtml(story, slot) {
 }
 
 /* The progress gauge in the bottom bar: read pages filled, paid pages hatched. */
-function trackHtml(story, own, readUpTo = 0) {
+function trackHtml(story, acc, readUpTo = 0) {
   const total = Math.max(1, pageCount(story));
-  const paid = isPaidStory(story) && !own;
-  return meterHtml({ total, filled: readUpTo, locked: paid ? paidPages(story) : 0, max: 20 });
+  const locked = pageCount(story) - freePages(story);
+  const open = acc.owned ? 0 : chaptersOf(story).filter((c) => !c.free && chapterUnlocked(c, acc)).reduce((n, c) => n + c.pageCount, 0);
+  return meterHtml({ total, filled: readUpTo, locked: Math.max(0, locked - open), max: 20 });
 }
 
-function renderReader(story, startSlot, { own = owned(story.slug), save = true } = {}) {
+function renderReader(story, startSlot, { acc = access(story.slug), save = true } = {}) {
   cleanupReader?.();
-  let slots = readerSlots(story, own);
-  let ownNow = own;
+  let have = acc;
+  let slots = readerSlots(story, have);
   let at = Math.min(Math.max(0, startSlot), slots.length - 1);
   const total = pageCount(story);
+  const chs = () => chaptersOf(story);
 
   app.innerHTML = `<div class="reader" style="--spot:${spot(story)}">
     <header class="rbar rbar-top">
@@ -736,7 +962,7 @@ function renderReader(story, startSlot, { own = owned(story.slug), save = true }
     <main class="stage" id="stage" aria-live="polite"></main>
     <footer class="rbar rbar-bottom">
       <button class="iconbtn" data-act="prev" aria-label="${esc(t('reader.prev'))}">${icon('back')}</button>
-      <div class="track-wrap">${trackHtml(story, own, 0)}<span class="folio"></span></div>
+      <div class="track-wrap">${trackHtml(story, have, 0)}<span class="folio"></span></div>
       <button class="iconbtn" data-act="next" aria-label="${esc(t('reader.next'))}">${icon('next')}</button>
     </footer>
   </div>`;
@@ -749,7 +975,7 @@ function renderReader(story, startSlot, { own = owned(story.slug), save = true }
     const leaf = document.createElement('article');
     leaf.className = `leaf leaf-${slot.type}`;
     leaf.tabIndex = -1;
-    leaf.innerHTML = leafHtml(story, slot);
+    leaf.innerHTML = leafHtml(story, slot, have);
     const old = stage.querySelector('.leaf');
     stage.appendChild(leaf);
     const reduce = prefersReducedMotion();
@@ -761,19 +987,26 @@ function renderReader(story, startSlot, { own = owned(story.slug), save = true }
     }
     const folio = root.querySelector('.folio');
     const pageNo = slot.type === 'page' ? slot.index + 1 : Math.min(slot.index, total);
-    folio.textContent = slot.type === 'end' ? t('reader.end') : t('reader.pageOf', { n: pageNo, total });
+    const list = chs();
+    const named = list.length > 1 && (slot.type === 'chapter' || slot.type === 'paywall');
+    folio.textContent = slot.type === 'end'
+      ? t('reader.end')
+      : named
+        ? t('chapter.of', { n: (slot.ci ?? 0) + 1, total: list.length })
+        : t('reader.pageOf', { n: pageNo, total });
     const read = Math.min(slot.index + (slot.type === 'page' ? 1 : 0), total);
     const track = root.querySelector('.track-wrap');
     track.querySelector('.meter')?.remove();
-    track.insertAdjacentHTML('afterbegin', trackHtml(story, ownNow, read));
+    track.insertAdjacentHTML('afterbegin', trackHtml(story, have, read));
     root.querySelector('[data-act=prev]').disabled = at === 0;
     root.querySelector('[data-act=next]').disabled = at === slots.length - 1;
     root.dataset.slot = slot.type;
     if (save && !PREVIEW) {
-      if (slot.type === 'page') progress.set(story.slug, slot.index, total);
+      if (slot.type === 'page') progress.set(story.slug, slot.index, total, { chapter: (slot.ci ?? 0) + 1, chapters: list.length });
       history.replaceState(null, '', `#/r/${encodeURIComponent(story.slug)}/${slot.index + 1}`);
     }
     leaf.querySelector('.pw-buy')?.addEventListener('click', onBuy);
+    leaf.querySelector('.pw-whole')?.addEventListener('click', onBuyWhole);
   }
 
   function go(delta) {
@@ -783,23 +1016,52 @@ function renderReader(story, startSlot, { own = owned(story.slug), save = true }
     paint(Math.sign(delta));
   }
 
-  async function onBuy(e) {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    const r = await buyStory({ provider, store: purchases, story });
-    btn.disabled = false;
-    if (r.status !== 'paid') { if (r.status === 'failed') toast(t('buy.failed')); return; }
-    // The one authored moment: the lock's shackle lifts, then the page turns.
+  /** The one authored moment: the lock's shackle lifts, then the page turns. */
+  async function openUp(page) {
     const card = stage.querySelector('.pw-card');
     if (card && !prefersReducedMotion()) {
       card.classList.add('unlocking');
       await new Promise((res) => setTimeout(res, 620));
     }
-    toast(t('buy.done'));
-    ownNow = true;
-    slots = readerSlots(story, true);
-    at = freePages(story);
+    have = access(story.slug);
+    slots = readerSlots(story, have);
+    at = clampReadable(story, page, have);
     paint(1);
+  }
+
+  async function onBuy(e) {
+    const btn = e.currentTarget;
+    const list = chs();
+    const ch = list[slots[at].ci ?? 0];
+    btn.disabled = true;
+    // A story with no chapters is bought whole, and that record is the one the
+    // reader already had before chapters existed.
+    if (list.length === 1 && list[0].implicit) {
+      const ok = await buyWholeStory(story);
+      btn.disabled = false;
+      if (ok) await openUp(ch.first + ch.freeUntil);
+      return;
+    }
+    let r = unlockChapter({ wallet, unlocks, story, chapter: ch });
+    if (r.status === 'short') {
+      const top = await openTopUp();
+      r = top?.status === 'paid' ? unlockChapter({ wallet, unlocks, story, chapter: ch }) : r;
+    }
+    btn.disabled = false;
+    if (r.status === 'short') { toast(i18n.tp('paywall.short', r.need)); return; }
+    toast(t('buy.chapterDone'));
+    await openUp(ch.first + ch.freeUntil);
+  }
+
+  async function onBuyWhole(e) {
+    const btn = e.currentTarget;
+    const slot = slots[at];
+    const ch = chs()[slot.ci ?? 0];
+    btn.disabled = true;
+    const ok = await buyWholeStory(story);
+    btn.disabled = false;
+    if (!ok) return;
+    await openUp(ch.first + ch.freeUntil);
   }
 
   // Taps: left third back, right third forward, middle shows/hides the bars.
@@ -859,61 +1121,107 @@ function renderReader(story, startSlot, { own = owned(story.slug), save = true }
 async function viewReader(slug, pageParam) {
   const s = await loadStory(slug);
   if (!s) return viewNotFound();
-  const own = owned(slug);
+  const acc = access(slug);
   const want = Math.max(1, parseInt(pageParam, 10) || 1) - 1;
-  renderReader(s, clampReadable(s, want, own), { own });
+  renderReader(s, clampReadable(s, want, acc), { acc });
 }
 
 /* ---------------- library ---------------- */
 
-async function viewLibrary() {
-  const cat = await loadCatalog();
-  const bySlug = new Map(cat.stories.map((s) => [s.slug, s]));
-  const bought = purchases.all().filter((p) => bySlug.has(p.slug));
-  const started = progress.all().filter((p) => bySlug.has(p.slug) && !purchases.has(p.slug));
-  const row = (s, meta, href, cta, read, locked) => `<li class="shelf-row" style="--spot:${spot(s)}">
+const LIB_TABS = ['reading', 'read', 'bought', 'wallet'];
+
+function shelfRow(s, meta, href, cta, read, locked) {
+  return `<li class="shelf-row" style="--spot:${spot(s)}">
     <a class="shelf-link" href="${href}">
       ${coverHtml(s, 'shelf-cover')}
       <span class="shelf-text">
         <span class="shelf-title" lang="${esc(s.lang)}">${esc(s.title)}</span>
         <span class="shelf-meta">${meta}</span>
-        <span class="shelf-bar">${meterHtml({ total: Math.max(1, s.pageCount), filled: read, locked, max: 14 })}</span>
+        <span class="shelf-bar">${meterHtml({ total: Math.max(1, pageCount(s)), filled: read, locked, max: 14 })}</span>
       </span>
       <span class="shelf-cta">${esc(cta)}${arrow()}</span>
     </a>
   </li>`;
-  const boughtHtml = bought
-    .map((p) => {
-      const s = bySlug.get(p.slug);
-      const prog = progress.get(p.slug);
-      const meta = `${icon('check', 'icon-s')}<span>${esc(t('library.boughtOn', { date: i18n.date(p.at) }))}</span>`;
-      const page = prog ? prog.page + 1 : 1;
-      return row(s, meta, `#/r/${encodeURIComponent(p.slug)}/${page}`, prog && prog.page > 0 ? t('story.continue', { n: page }) : t('story.read'), prog ? prog.page + 1 : 0, 0);
-    })
-    .join('');
-  const startedHtml = started
-    .map((p) => {
-      const s = bySlug.get(p.slug);
-      const meta = `${icon('ribbon', 'icon-s')}<span>${esc(t('library.at', { n: p.page + 1, total: s.pageCount }))}</span>`;
-      const locked = isPaidStory(s) ? Math.max(0, s.pageCount - freePages(s)) : 0;
-      return row(s, meta, `#/r/${encodeURIComponent(p.slug)}/${p.page + 1}`, t('story.continue', { n: p.page + 1 }), p.page + 1, locked);
-    })
-    .join('');
-  const empty = !bought.length && !started.length;
+}
+
+async function viewLibrary(query) {
+  const cat = await loadCatalog();
+  const bySlug = new Map(cat.stories.map((s) => [s.slug, s]));
+  const want = query?.get('tab');
+  const tab = LIB_TABS.includes(want) ? want : 'reading';
+
+  const started = progress.all().filter((p) => bySlug.has(p.slug));
+  const reading = started.filter((p) => !isFinished(bySlug.get(p.slug), p));
+  const finished = started.filter((p) => isFinished(bySlug.get(p.slug), p));
+  const boughtSlugs = new Set(purchases.all().map((p) => p.slug).filter((x) => bySlug.has(x)));
+  const unlockedSlugs = unlocks.slugs().filter((x) => bySlug.has(x.slug) && !boughtSlugs.has(x.slug));
+
+  const readingHtml = reading.map((p) => {
+    const s = bySlug.get(p.slug);
+    const acc = access(p.slug);
+    const locked = Math.max(0, pageCount(s) - freePages(s));
+    const where = p.chapter && p.chapters > 1 ? `${t('chapter.of', { n: p.chapter, total: p.chapters })} · ` : '';
+    const meta = `${icon('ribbon', 'icon-s')}<span>${esc(where + t('library.at', { n: p.page + 1, total: pageCount(s) }))}</span>`;
+    return shelfRow(s, meta, `#/r/${encodeURIComponent(p.slug)}/${p.page + 1}`, t('story.continue', { n: p.page + 1 }), p.page + 1, acc.owned ? 0 : locked);
+  }).join('');
+
+  const readHtml = finished.map((p) => {
+    const s = bySlug.get(p.slug);
+    const meta = `${icon('check', 'icon-s')}<span>${esc(t('library.finished'))}</span>`;
+    return shelfRow(s, meta, `#/r/${encodeURIComponent(p.slug)}/1`, t('library.readAgain'), pageCount(s), 0);
+  }).join('');
+
+  const boughtHtml = purchases.all().filter((p) => bySlug.has(p.slug)).map((p) => {
+    const s = bySlug.get(p.slug);
+    const prog = progress.get(p.slug);
+    const meta = `${icon('check', 'icon-s')}<span>${esc(t('library.boughtOn', { date: i18n.date(p.at) }))}</span>`;
+    const page = prog ? prog.page + 1 : 1;
+    return shelfRow(s, meta, `#/r/${encodeURIComponent(p.slug)}/${page}`, prog && prog.page > 0 ? t('story.continue', { n: page }) : t('story.read'), prog ? prog.page + 1 : 0, 0);
+  }).join('')
+  + unlockedSlugs.map((x) => {
+    const s = bySlug.get(x.slug);
+    const prog = progress.get(x.slug);
+    const meta = `${icon('unlock', 'icon-s')}<span>${esc(i18n.tp('library.chaptersOwned', x.count))}</span>`;
+    const page = prog ? prog.page + 1 : 1;
+    const locked = Math.max(0, pageCount(s) - freePages(s));
+    return shelfRow(s, meta, `#/r/${encodeURIComponent(x.slug)}/${page}`, prog && prog.page > 0 ? t('story.continue', { n: page }) : t('story.read'), prog ? prog.page + 1 : 0, locked);
+  }).join('');
+
+  const counts = { reading: reading.length, read: finished.length, bought: purchases.all().filter((p) => bySlug.has(p.slug)).length + unlockedSlugs.length, wallet: 0 };
+  const emptyFor = { reading: 'library.readingEmpty', read: 'library.readEmpty', bought: 'library.boughtEmpty' };
+  const body = { reading: readingHtml, read: readHtml, bought: boughtHtml }[tab];
+
   app.innerHTML = `${topbar('library')}
   <main class="wrap library">
     <h1 class="page-title">${esc(t('library.title'))}</h1>
-    ${empty ? `<div class="empty empty-page"><p>${esc(t('library.empty'))}</p>${cat.stories.length ? `<a class="btn btn-accent" href="#/catalog">${esc(t('library.toCatalog'))}</a>` : ''}</div>` : ''}
-    ${bought.length ? `<section><h2 class="shelf-h">${esc(t('library.bought'))}</h2><ul class="shelf">${boughtHtml}</ul></section>` : ''}
-    ${started.length ? `<section><h2 class="shelf-h">${esc(t('library.reading'))}</h2><ul class="shelf">${startedHtml}</ul></section>` : ''}
-    ${purchases.all().length ? `<p class="reset-row"><span class="testtag">${esc(t('app.testMode'))}</span><button class="textlink" data-act="reset-buys">${esc(t('library.reset'))}</button></p>` : ''}
+    <div class="tabs libtabs">
+      ${LIB_TABS.map((id) => `<a class="libtab" href="#/library?tab=${id}" aria-current="${tab === id ? 'page' : 'false'}">${esc(t('library.tab.' + id))}${counts[id] ? `<span class="tab-n">${counts[id]}</span>` : ''}</a>`).join('')}
+    </div>
+    ${tab === 'wallet'
+      ? walletCard()
+      : body
+        ? `<ul class="shelf">${body}</ul>`
+        : `<div class="empty empty-page"><p>${esc(t(emptyFor[tab]))}</p>${cat.stories.length ? `<a class="btn btn-accent" href="#/catalog">${esc(t('library.toCatalog'))}</a>` : ''}</div>`}
+    ${tab === 'bought' && (purchases.all().length || unlocks.count()) ? `<p class="reset-row"><span class="testtag">${esc(t('app.testMode'))}</span><button class="textlink" data-act="reset-buys">${esc(t('library.reset'))}</button></p>` : ''}
   </main>
   ${footer()}`;
+
   app.querySelector('[data-act=reset-buys]')?.addEventListener('click', () => {
     if (!confirm(t('library.resetConfirm'))) return;
     purchases.clear();
+    unlocks.clear();
     toast(t('library.resetDone'));
-    viewLibrary();
+    viewLibrary(query);
+  });
+  app.querySelector('[data-act=topup]')?.addEventListener('click', async () => {
+    await openTopUp();
+    viewLibrary(query);
+  });
+  app.querySelector('[data-act=reset-wallet]')?.addEventListener('click', () => {
+    if (!confirm(t('wallet.resetConfirm'))) return;
+    wallet.reset();
+    toast(t('wallet.resetDone'));
+    viewLibrary(query);
   });
 }
 
@@ -933,12 +1241,13 @@ async function route() {
   const [path, qs] = location.hash.replace(/^#\/?/, '').split('?');
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
   const view = parts[0] || 'home';
+  const query = qs !== undefined ? new URLSearchParams(qs) : null;
   document.body.dataset.view = view;
   try {
     if (view === 's' && parts[1]) await viewStory(parts[1]);
     else if (view === 'r' && parts[1]) await viewReader(parts[1], parts[2]);
-    else if (view === 'library') await viewLibrary();
-    else if (view === 'catalog') await viewCatalog(qs !== undefined ? new URLSearchParams(qs) : null);
+    else if (view === 'library') await viewLibrary(query);
+    else if (view === 'catalog') await viewCatalog(query);
     else await viewHome();
   } catch (err) {
     console.error(err);
@@ -982,9 +1291,19 @@ function startPreview() {
     if (msg.lang && UI_LANGS.includes(msg.lang)) { i18n.lang = msg.lang; applyLang(); }
     if (msg.theme) setTheme(msg.theme);
     const s = msg.story;
-    const showPaywall = Boolean(msg.paywall) && isPaidStory(s);
-    const start = showPaywall ? freePages(s) : Math.min(msg.page || 0, Math.max(0, pageCount(s) - 1));
-    renderReader(s, start, { own: !showPaywall, save: false });
+    const chs = chaptersOf(s);
+    const wantPaywall = Boolean(msg.paywall) && isPaidStory(s);
+    // The workshop asks for a page by chapter and page; everything is open in a preview
+    // unless it is showing the paywall on purpose.
+    const ch = chs[Math.min(Math.max(0, msg.chapter ?? 0), chs.length - 1)] || chs[0];
+    if (wantPaywall) {
+      const locked = chs.find((c) => !c.free) || ch;
+      const acc = { owned: false, unlocked: chs.filter((c) => c !== locked).map((c) => c.id) };
+      renderReader(s, slotForChapter(s, locked.id, acc) + (locked.freeUntil || 0), { acc, save: false });
+      return;
+    }
+    const page = ch.first + Math.min(Math.max(0, msg.page || 0), Math.max(0, ch.pageCount - 1));
+    renderReader(s, clampReadable(s, page, true), { acc: { owned: true, unlocked: [] }, save: false });
   });
   parent.postMessage({ type: 'pagelark:preview-ready' }, location.origin);
 }
