@@ -108,6 +108,9 @@ body { background: var(--bg); color: var(--text); }
   height: calc(100dvh - var(--atop-h) - var(--safe-top));
 }
 .ashell.is-publish, .ashell.is-bare { grid-template-columns: var(--rail) minmax(0, 1fr); }
+/* Grid items default to min-width: auto, which lets a wide form push the whole
+   shell sideways. Nothing in the workshop may do that. */
+.aside, .amain, .apreview { min-width: 0; }
 .aside { overflow-y: auto; padding: 16px 12px 40px; box-shadow: inset -1px 0 0 var(--line); }
 .amain { overflow-y: auto; padding: 24px 28px 72px; }
 .apreview { overflow: hidden; padding: 16px; box-shadow: inset 1px 0 0 var(--line); display: grid; grid-template-rows: auto 1fr; gap: 12px; }
@@ -217,7 +220,7 @@ body { background: var(--bg); color: var(--text); }
 .afield-hint b { color: var(--text); font-weight: 600; }
 
 .afield input:not([type='color']), .afield select, .afield textarea, .ptext {
-  width: 100%; min-height: 46px; padding: 11px 14px; border: 0; border-radius: var(--r-field);
+  width: 100%; min-width: 0; min-height: 46px; padding: 11px 14px; border: 0; border-radius: var(--r-field);
   background: var(--surface); color: var(--text); font: 400 15.5px/1.4 var(--sans); letter-spacing: -0.01em;
   box-shadow: inset 0 0 0 1px var(--line);
   transition: box-shadow 160ms, background-color 160ms;
@@ -231,7 +234,7 @@ body { background: var(--bg); color: var(--text); }
 .amono input { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 14px; }
 /* a select built like the reader's sort pill */
 .asel { position: relative; display: block; }
-.asel select { appearance: none; -webkit-appearance: none; padding-right: 44px; cursor: pointer; }
+.asel select { appearance: none; -webkit-appearance: none; width: 100%; min-width: 0; padding-right: 44px; cursor: pointer; text-overflow: ellipsis; }
 .asel > .icon-s { position: absolute; right: 15px; top: 15px; color: var(--muted); pointer-events: none; }
 /* a number with its unit inside the field */
 .aunit { position: relative; display: block; }
@@ -456,7 +459,7 @@ body { background: var(--bg); color: var(--text); }
   .ashell.is-publish .aside { display: none; }
   .aback { display: inline-flex; margin-bottom: 16px; }
   .ahead h1 { font-size: 23px; }
-  .aform, .apages { grid-template-columns: 1fr; }
+  .aform, .apages { grid-template-columns: minmax(0, 1fr); }
   .span-2 { grid-column: auto; }
   .apages-list { position: static; }
   .apl { max-height: 330px; }
@@ -472,4 +475,76 @@ body { background: var(--bg); color: var(--text); }
 @media (max-width: 430px) {
   .ahead-actions .abtn-label { display: none; }
   .ahead-actions .abtn { padding: 0 13px; }
+}
+
+/* ---------- Chapters in the rail ----------
+   The page list grew a layer: chapters hold pages. A chapter is a row; the open
+   one shows its pages under it. Same tones as before, Ember still only on the lock. */
+
+.achl { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.achapter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+.ach {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+  width: 100%; text-align: left; padding: 9px 10px; border-radius: var(--r-md);
+  background: transparent; border: 0; color: inherit; cursor: pointer; transition: background-color 140ms;
+}
+.ach:hover { background: var(--surface); }
+.achapter.is-on > .ach { background: var(--surface-2); }
+.ach-n {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--muted);
+  font: 600 12px/1 var(--sans); font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px var(--line);
+}
+.achapter.is-on .ach-n { background: var(--text); color: var(--bg); box-shadow: none; }
+.ach-n .icon-s { width: 14px; height: 14px; }
+.ach-text { display: grid; gap: 4px; min-width: 0; }
+.ach-title { font: 600 13.5px/1.3 var(--sans); letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ach-meta { display: flex; align-items: center; gap: 7px; font: 500 11.5px/1 var(--sans); color: var(--muted); }
+.achapter.is-on .apl { margin: 2px 0 6px 12px; box-shadow: inset 1px 0 0 var(--line); padding-left: 8px; }
+
+/* The open chapter's own settings, above the page editor. */
+.achead { background: var(--surface); border-radius: var(--r-lg); padding: 16px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.achead-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.achead-top h3 { margin: 0; font: 600 16px/1.2 var(--sans); letter-spacing: -0.03em; }
+.achead .afield input { background: var(--bg-raise); }
+.amove { display: grid; gap: 7px; max-width: 320px; }
+.abundle { margin: 0; font: 400 12.5px/1.5 var(--sans); color: var(--muted); }
+.abundle b { color: var(--text); font-weight: 600; }
+.abtn.is-on { background: var(--surface-2); color: var(--text); }
+
+/* ---------- Collections ---------- */
+
+.acols { max-width: 860px; }
+.acol-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.acol { background: var(--surface); border-radius: var(--r-xl); padding: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.acol-top { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 14px; align-items: start; min-width: 0; }
+.acol-n {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; margin-top: 22px;
+  background: var(--surface-2); color: var(--muted); font: 600 12.5px/1 var(--sans); font-variant-numeric: tabular-nums;
+}
+.acol-form { gap: 12px 16px; min-width: 0; }
+.acol-form .afield input { background: var(--bg-raise); }
+.acol-top .ape-tools { margin-top: 20px; }
+.acol-h { margin: 0; font: 600 13px/1 var(--sans); color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.acol-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.acol-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 10px; border-radius: var(--r-md); background: var(--bg-raise); min-width: 0; }
+.acol-row.is-gone { opacity: 0.7; }
+.acol-cover { width: 30px; aspect-ratio: 2 / 3; border-radius: 4px; overflow: hidden; background: var(--surface-3); }
+.acol-cover img, .acol-cover .cover-blank { width: 100%; height: 100%; object-fit: cover; }
+.acol-text { display: grid; gap: 5px; min-width: 0; }
+.acol-title { font: 600 13.5px/1.3 var(--sans); letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acol-title code { font: 12.5px/1.3 ui-monospace, Menlo, monospace; }
+.acol-meta { display: flex; align-items: center; gap: 8px; font: 500 11.5px/1 var(--sans); color: var(--muted); }
+.acol-tools { display: flex; gap: 4px; }
+.acol-tools .aicon { width: 34px; height: 34px; }
+.acol-add { display: block; max-width: 340px; }
+.apub-cols { display: flex; gap: 9px; align-items: flex-start; margin: 14px 0 0; line-height: 1.5; }
+.apub-cols .icon-xs { margin-top: 3px; color: var(--muted); flex: none; }
+
+@media (max-width: 860px) {
+  .acol { padding: 16px; }
+  /* the name takes the width; the collection's own buttons drop under it */
+  .acol-top { grid-template-columns: minmax(0, 1fr); }
+  .acol-n { display: none; }
+  .acol-top .ape-tools { margin-top: 0; justify-self: end; }
+  .achead { padding: 14px; }
 }

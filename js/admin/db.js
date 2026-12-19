@@ -1,7 +1,8 @@
-// IndexedDB storage for the admin: stories (drafts included) and media bytes.
+// IndexedDB storage for the admin: stories (drafts included), the curated
+// collections and media bytes.
 
 const DB_NAME = 'pagelark-admin';
-const VERSION = 1;
+const VERSION = 2;
 
 function open() {
   return new Promise((resolve, reject) => {
@@ -10,6 +11,8 @@ function open() {
       const db = req.result;
       if (!db.objectStoreNames.contains('stories')) db.createObjectStore('stories', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('media')) db.createObjectStore('media', { keyPath: 'path' });
+      // Added with chapters: the collections the owner curates for the home page.
+      if (!db.objectStoreNames.contains('collections')) db.createObjectStore('collections', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -39,6 +42,13 @@ export const stories = {
   put: (story) => tx('stories', 'readwrite', (s) => req(s.put(story))),
   putMany: (list) => tx('stories', 'readwrite', (s) => Promise.all(list.map((x) => req(s.put(x))))),
   delete: (id) => tx('stories', 'readwrite', (s) => req(s.delete(id))),
+};
+
+export const collections = {
+  all: () => tx('collections', 'readonly', (s) => req(s.getAll())),
+  put: (c) => tx('collections', 'readwrite', (s) => req(s.put(c))),
+  putMany: (list) => tx('collections', 'readwrite', (s) => Promise.all(list.map((x) => req(s.put(x))))),
+  delete: (id) => tx('collections', 'readwrite', (s) => req(s.delete(id))),
 };
 
 export const media = {
