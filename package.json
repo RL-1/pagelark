@@ -1,0 +1,16 @@
+{
+  "name": "pagelark",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Illustrated short stories with a test paywall; static site + in-browser admin that publishes to GitHub Pages.",
+  "scripts": {
+    "dev": "node dev/server.mjs",
+    "test": "node --test tests/",
+    "e2e": "node tests/e2e/run.mjs",
+    "screens": "node tests/e2e/screens.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}

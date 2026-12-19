@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4b1527">
+<meta name="description" content="Pagelark: короткие истории с иллюстрациями. Первые страницы каждой бесплатно.">
+<title>Pagelark</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/literata-normal-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/reader.css">
+<script>
+  // Apply the saved theme before first paint, so dark readers never get a white flash.
+  (function () {
+    try {
+      var p = JSON.parse(localStorage.getItem('pagelark:prefs') || '{}');
+      var t = p.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = t;
+      if (p.font) document.documentElement.style.setProperty('--read-size', p.font + 'px');
+    } catch (e) {}
+  })();
+</script>
+<script type="module" src="js/reader/app.js"></script>
+</head>
+<body>
+<div id="app" aria-live="off"></div>
+<div class="toast" role="status" aria-live="polite" id="toast"></div>
+<noscript><p style="padding:24px;font:16px/1.5 Georgia,serif">Pagelark needs JavaScript to show the stories.</p></noscript>
+</body>
+</html>

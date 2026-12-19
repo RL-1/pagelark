@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800">
+<defs>
+<filter id="grain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="2" stitchTiles="stitch"/>
+<feColorMatrix values="0 0 0 0 0.16  0 0 0 0 0.12  0 0 0 0 0.10  0 0 0 1.6 -0.62"/>
+</filter>
+</defs>
+<rect width="1200" height="800" fill="#efe3cf"/>
+<g style="mix-blend-mode:multiply">
+<rect x="90" y="70" width="1020" height="660" fill="#d9b98a" fill-opacity="0.55"/>
+<path d="M90 70 h1020 v660 h-1020 z" fill="none" stroke="#2c6f7b" stroke-width="4"/>
+<path d="M120 100 h960 v600 h-960 z" fill="none" stroke="#2c6f7b" stroke-width="1.5"/>
+<path d="M120 380 C 260 330 330 470 460 420 S 640 300 700 360 S 820 520 960 470 L1080 500 L1080 700 L120 700 Z" fill="#2c6f7b" fill-opacity="0.35"/>
+<path d="M620 100 C 600 200 700 240 760 220 S 900 160 1080 200 L1080 100 Z" fill="#2c6f7b" fill-opacity="0.35"/>
+<line x1="160" x2="520" y1="560" y2="560" stroke="#2c6f7b" stroke-width="2" stroke-opacity="0.45" stroke-linecap="round"/><line x1="160" x2="520" y1="594" y2="594" stroke="#2c6f7b" stroke-width="2" stroke-opacity="0.45" stroke-linecap="round"/><line x1="160" x2="520" y1="628" y2="628" stroke="#2c6f7b" stroke-width="2" stroke-opacity="0.45" stroke-linecap="round"/><line x1="160" x2="520" y1="662" y2="662" stroke="#2c6f7b" stroke-width="2" stroke-opacity="0.45" stroke-linecap="round"/>
+<path d="M300 520 C 380 470 470 470 560 430 S 760 330 860 300 S 960 260 990 240" fill="none" stroke="#3b2b22" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round"/>
+<circle cx="990" cy="240" r="18" fill="none" stroke="#e3735e" stroke-width="5"/>
+<g transform="translate(250 230)">
+<circle r="70" fill="none" stroke="#2c6f7b" stroke-width="2"/>
+<path d="M0 -92 L14 0 L0 92 L-14 0 Z" fill="#e3735e"/>
+<path d="M-92 0 L0 14 L92 0 L0 -14 Z" fill="#2c6f7b"/>
+</g>
+<circle cx="760" cy="560" r="60" fill="#8a5a3a" fill-opacity="0.18"/>
+<circle cx="300" cy="640" r="34" fill="#8a5a3a" fill-opacity="0.15"/>
+</g>
+<rect width="1200" height="800" filter="url(#grain)" opacity="0.6"/>
+</svg>
