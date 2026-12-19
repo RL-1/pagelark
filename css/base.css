@@ -39,6 +39,9 @@
   --ember-text: #ff9254;
   --ember-ink: #1a0a03;
 
+  /* the workshop's one semantic colour: something is wrong or about to be destroyed */
+  --danger: #ff6f61;
+
   --scrim: rgba(8, 8, 9, 0.74);
   --focus: #7fb4ff;
 
@@ -91,6 +94,7 @@
   --ember: #d9490d;
   --ember-text: #a93806;
   --ember-ink: #fff6f1;
+  --danger: #a3241a;
 
   --scrim: rgba(14, 12, 12, 0.72);
   --focus: #1a5ca8;
@@ -128,6 +132,7 @@
   --ember: #c24a10;
   --ember-text: #973808;
   --ember-ink: #fff5ec;
+  --danger: #99281c;
 
   --scrim: rgba(28, 18, 8, 0.72);
   --focus: #1a5ca8;

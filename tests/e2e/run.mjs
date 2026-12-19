@@ -231,6 +231,57 @@ try {
   });
   await solo.close();
 
+  /* ---- the workshop on that one story: readiness, empty pages, panes ---- */
+  const oneAdmin = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ru-RU' });
+  const oa = await oneAdmin.newPage();
+  oa.on('pageerror', (err) => errors.push('one story admin: ' + err.message));
+
+  await step('the editor says what the story is still missing', async () => {
+    await oa.goto(ONE + '/admin/');
+    await oa.waitForSelector('.aready');
+    // title, author, description and status are filled in; the cover and one empty page are not
+    assert.equal(await oa.locator('.aready-list li.is-todo').count(), 2);
+    assert.match(await oa.locator('.aready-gauge').innerText(), /4 из 6/);
+    assert.match(await oa.locator('.aready').innerText(), /1 пустая страница/);
+    assert.match(await oa.locator('.aready').innerText(), /Платная часть начнётся со страницы 3/);
+  });
+
+  await step('the readiness list jumps to the first empty page, which is flagged in the list', async () => {
+    await oa.click('[data-go=pages]');
+    await oa.waitForSelector('.apage');
+    assert.equal(await oa.locator('.apage.is-empty').count(), 1);
+    assert.equal(await oa.locator('.apage.is-on').getAttribute('data-page'), '2', 'jumped to the empty page');
+    assert.match(await oa.locator('.aempties').innerText(), /1 пустая страница/);
+    assert.equal(await oa.inputValue('#ptext'), '');
+  });
+
+  await step('publishing names the story and warns about the empty page without blocking', async () => {
+    await oa.click('[data-act=view-publish]');
+    await oa.waitForSelector('.awhich');
+    assert.match(await oa.locator('.awhich').innerText(), /Сорок восьмая зима/);
+    assert.match(await oa.locator('.awhich').innerText(), /5 страниц/);
+    assert.match(await oa.locator('.awarn').innerText(), /1 пустая страница/);
+    assert.equal(await oa.locator('[data-act=pub-check]').isDisabled(), false, 'an empty page never blocks');
+  });
+  await oneAdmin.close();
+
+  await step('the workshop on a phone: one pane at a time, nothing overflows at 360', async () => {
+    const mob = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, locale: 'ru-RU' });
+    const m = await mob.newPage();
+    m.on('pageerror', (err) => errors.push('admin 360: ' + err.message));
+    await m.goto(ONE + '/admin/');
+    await m.waitForSelector('.ahead h1');
+    assert.equal(await m.locator('.aside').isVisible(), false, 'the editor fills the screen');
+    const over = await m.evaluate(() => document.body.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(over <= 1, `the workshop overflows by ${over}px`);
+    await m.click('[data-act=to-list]');
+    assert.equal(await m.locator('.aside').isVisible(), true);
+    assert.equal(await m.locator('.amain').isVisible(), false);
+    await m.click('.sitem');
+    assert.equal(await m.locator('.amain').isVisible(), true);
+    await mob.close();
+  });
+
   /* ================= fixture site: a full shelf ================= */
   const phone = await browser.newContext(phoneOpts);
   const r = await phone.newPage();
