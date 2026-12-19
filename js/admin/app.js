@@ -3,7 +3,7 @@
 // owner's token, which is kept only in this browser's localStorage.
 
 import { createI18n, detectLang, UI_LANGS } from '../core/i18n.js';
-import { slugify, validateStory, GENRES, LANGS, CURRENCIES } from '../core/catalog.js';
+import { slugify, validateStory, GENRES, LANGS, CURRENCIES, TYPES } from '../core/catalog.js';
 import { freePages, pageCount, isPaidStory } from '../core/paywall.js';
 import { excerpt, wordCount } from '../core/format.js';
 import { buildSiteFiles, referencedMedia } from '../core/sitebuild.js';
@@ -22,7 +22,7 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAI
 const LS_LANG = 'pagelark:admin-lang';
 const LS_PUB = 'pagelark:publish';
 const LS_TOKEN = 'pagelark:token';
-const ACCENTS = ['#2c6f7b', '#b0501f', '#74386f', '#4b1527', '#3e5c2b', '#2f4c8c', '#8a5a12'];
+const ACCENTS = ['#2c6f7b', '#b0501f', '#74386f', '#a5482e', '#3e5c2b', '#2f4c8c', '#8a5a12'];
 
 const i18n = createI18n(localStorage.getItem(LS_LANG) || detectLang());
 const t = i18n.t;
@@ -108,8 +108,17 @@ async function loadFromSite({ silent = false } = {}) {
   if (!silent && !confirm(t('admin.loadSiteConfirm'))) return;
   try {
     const res = await fetch(new URL('data/catalog.json', SITE), { cache: 'no-cache' });
+    // A site that has never been published has no catalog yet: that is an empty site, not an error.
+    if (res.status === 404) {
+      if (!silent) toast(t('admin.loadSiteEmpty'));
+      return 0;
+    }
     if (!res.ok) throw new Error(`catalog ${res.status}`);
     const cat = await res.json();
+    if (!Array.isArray(cat?.stories) || !cat.stories.length) {
+      if (!silent) toast(t('admin.loadSiteEmpty'));
+      return 0;
+    }
     let n = 0;
     for (const entry of cat.stories || []) {
       const r = await fetch(new URL(`data/stories/${entry.slug}.json?v=${entry.updatedAt || Date.now()}`, SITE), { cache: 'no-cache' });
@@ -123,6 +132,9 @@ async function loadFromSite({ silent = false } = {}) {
       const existing = state.stories.find((s) => s.slug === pub.slug);
       const story = {
         ...pub,
+        type: TYPES.includes(pub.type) ? pub.type : 'story',
+        featured: Boolean(pub.featured),
+        createdAt: pub.createdAt || pub.updatedAt || Date.now(),
         id: existing?.id || `site-${pub.slug}`,
         status: 'published',
         order: entry.order ?? existing?.order ?? 0,
@@ -228,6 +240,12 @@ function detailsTab(s) {
     ${field(t('admin.f.author'), `<input data-field="author" value="${esc(s.author || '')}" maxlength="80">`)}
     ${field(t('admin.f.lang'), `<select data-field="lang">${opt(LANGS, s.lang, 'langname.')}</select>`)}
     ${field(t('admin.f.genre'), `<select data-field="genre">${opt(GENRES, s.genre, 'genre.')}</select>`)}
+    ${field(t('admin.f.type'), `<select data-field="type">${opt(TYPES, TYPES.includes(s.type) ? s.type : 'story', 'type.')}</select>`)}
+    <div class="afield">
+      <span class="afield-label" id="featured-label">${esc(t('admin.f.featured'))}</span>
+      <label class="acheck"><input type="checkbox" data-field="featured" aria-labelledby="featured-label"${s.featured ? ' checked' : ''}><span>${esc(t('admin.f.featuredOn'))}</span></label>
+      <span class="afield-hint">${esc(t('admin.f.featuredHint'))}</span>
+    </div>
     ${field(t('admin.f.tags'), `<input data-field="tags" value="${esc((s.tags || []).join(', '))}">`, esc(t('admin.f.tagsHint')), 'span-2')}
     ${field(t('admin.f.description'), `<textarea data-field="description" rows="4" maxlength="600">${esc(s.description || '')}</textarea>`, '', 'span-2')}
     <div class="afield span-2 acover">
@@ -389,6 +407,7 @@ function bindEditor() {
     if (f) {
       let v = e.target.value;
       if (f === 'tags') v = v.split(',').map((x) => x.trim()).filter(Boolean);
+      if (f === 'featured') v = e.target.checked;
       if (['price', 'freeUntil', 'order'].includes(f)) v = v === '' ? 0 : Math.max(f === 'order' ? -999 : 0, Math.floor(Number(v)));
       if (f === 'slug') { v = v.toLowerCase().replace(/[^a-z0-9-]/g, '-'); s.slugAuto = false; }
       s[f] = v;
@@ -502,6 +521,8 @@ function newStory() {
     author: '',
     lang: LANGS.includes(i18n.lang) ? i18n.lang : 'ru',
     genre: 'romance',
+    type: 'story',
+    featured: false,
     tags: [],
     description: '',
     cover: '',
@@ -512,6 +533,7 @@ function newStory() {
     status: 'draft',
     order,
     pages: [{ id: newId(), text: '', image: '', alt: '' }],
+    createdAt: Date.now(),
     updatedAt: Date.now(),
   };
   state.stories.push(s);
@@ -530,6 +552,7 @@ function duplicateStory(src) {
   s.title = `${src.title} (${t('admin.duplicate').toLowerCase()})`;
   s.slug = uniqueSlug(`${src.slug}-2`, s.id);
   s.status = 'draft';
+  s.createdAt = Date.now();
   s.pages.forEach((p) => { p.id = newId(); });
   state.stories.push(s);
   state.selectedId = s.id;

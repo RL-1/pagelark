@@ -1,199 +1,178 @@
 ---
 name: Pagelark
-description: Illustrated short stories in a confectioner's box, read page by page on a phone.
+description: A night shelf of short illustrated stories, in the layout readers know from manga and webtoon catalogs; Dawn coral for every action.
 colors:
-  lid-bordeaux: "#4b1527"
-  lid-rim: "#5e1d33"
-  lid-ink: "#f6e3da"
-  foil-gold: "#cda552"
-  foil-ink: "#3a2408"
-  tray-rose: "#ecccc4"
-  cup-rose: "#dcaea5"
-  ink-wine: "#34101c"
-  muted-wine: "#74384a"
-  field-blush: "#f8ebe6"
-  page-white: "#fcf8f5"
-  page-ink: "#271a1e"
+  bg: "#141114"
+  bg-raise: "#1b171c"
+  surface: "#221d23"
+  surface-2: "#2d272f"
+  text: "#f1eaed"
+  muted: "#b3a7af"
+  faint: "#8c8189"
+  dawn: "#ff8a5c"
+  dawn-hover: "#ff9d76"
+  dawn-ink: "#1f0e07"
+  dawn-text: "#ff9a70"
+  free: "#8ad9ab"
+  price: "#f0bf5f"
+  scrim: "rgba(12, 9, 12, 0.82)"
+  focus: "#8cc3f0"
+  light-bg: "#f4f1f2"
+  light-surface: "#ffffff"
+  light-surface-2: "#ebe5e8"
+  light-text: "#1b161b"
+  light-muted: "#5f555c"
+  light-dawn: "#ec6a3d"
+  light-dawn-text: "#b4441b"
+  light-free-text: "#1b7444"
+  sepia-bg: "#efe6d6"
+  sepia-surface: "#f9f3e7"
+  sepia-text: "#2f2418"
+  page-night: "#161316"
+  page-night-ink: "#e6dedb"
+  page-white: "#fbf9f7"
+  page-white-ink: "#231c1f"
   page-sepia: "#f3e7cf"
-  page-night: "#141012"
-  focus-blue: "#1e5a8c"
-  spot-ferry-teal: "#2c6f7b"
-  spot-glass-amber: "#c45a24"
-  spot-bakery-plum: "#74386f"
+  page-sepia-ink: "#3b2a1b"
 typography:
-  display:
+  wordmark:
     fontFamily: "Literata, Georgia, serif"
-    fontSize: "31px"
-    fontWeight: 500
-    lineHeight: 1.1
-    letterSpacing: "-0.015em"
-  piece-name:
+    fontSize: "20px"
+    fontWeight: 600
+    fontStyle: italic
+  title:
     fontFamily: "Literata, Georgia, serif"
-    fontSize: "17px"
-    fontWeight: 500
-    lineHeight: 1.25
-  reading:
-    fontFamily: "Literata, Georgia, serif"
-    fontSize: "18px"
-    fontWeight: 400
-    lineHeight: 1.62
+    fontSize: "23px / 36px from 760px"
+    fontWeight: 600
+    lineHeight: 1.15
+  section:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "18px / 21px from 760px"
+    fontWeight: 700
+  card-title:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "13.5px"
+    fontWeight: 600
+    lineHeight: 1.3
   ui:
     fontFamily: "Onest, -apple-system, sans-serif"
-    fontSize: "15px"
+    fontSize: "14–15px"
     fontWeight: 400
-    lineHeight: 1.5
-  label:
+  meta:
     fontFamily: "Onest, -apple-system, sans-serif"
-    fontSize: "13px"
+    fontSize: "12–13px"
     fontWeight: 500
-    lineHeight: 1.2
+  badge:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "10.5–11.5px"
+    fontWeight: 600
+  reading:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "16–24px, set by the reader (default 18px)"
+    lineHeight: 1.62
 rounded:
-  cover: "3px 7px 7px 3px"
-  field: "14px"
-  sheet: "22px"
-  pill: "999px"
+  badge: "5px"
+  cover: "6px"
+  chip: "8px"
+  button: "10px"
+  field: "10px"
+  panel: "12px"
+  sheet: "18px"
 spacing:
   gutter: "16px"
-  tray-gap-row: "26px"
-  tray-gap-col: "14px"
+  max-width: "1240px"
+  strip-gap: "12px / 16px"
+  grid-gap: "18px 10px / 26px 16px"
 components:
-  button-spot:
-    backgroundColor: "{colors.spot-ferry-teal}"
-    textColor: "#ffffff"
-    rounded: "{rounded.pill}"
-    height: "48px"
-    padding: "0 22px"
-  button-lid:
-    backgroundColor: "{colors.lid-bordeaux}"
-    textColor: "{colors.lid-ink}"
-    rounded: "{rounded.pill}"
-    height: "48px"
+  button-accent:
+    backgroundColor: "{colors.dawn}"
+    textColor: "{colors.dawn-ink}"
+    rounded: "{rounded.button}"
+    height: "46px"
+  button-quiet:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.button}"
+    height: "46px"
   chip-selected:
-    backgroundColor: "{colors.lid-bordeaux}"
-    textColor: "{colors.lid-ink}"
-    rounded: "{rounded.pill}"
-    height: "38px"
-  search-field:
-    backgroundColor: "{colors.field-blush}"
-    textColor: "{colors.ink-wine}"
-    rounded: "{rounded.field}"
-    height: "48px"
+    backgroundColor: "{colors.dawn}"
+    textColor: "{colors.dawn-ink}"
+    rounded: "{rounded.chip}"
+    height: "34px"
+  type-badge:
+    backgroundColor: "{colors.dawn}"
+    textColor: "{colors.dawn-ink}"
+    rounded: "{rounded.badge}"
+  free-chip:
+    backgroundColor: "{colors.scrim}"
+    textColor: "#f3edf0"
+    rounded: "{rounded.badge}"
 ---
 
 # Design System: Pagelark
 
 ## Overview
 
-**Creative North Star: "The Assortment Box"**
+**North star: "The night shelf."** The owner asked for the layout readers know from manga and webtoon catalog sites (they named remanga.org as the reference). Pagelark takes the genre's patterns, not its look: a dark, dense, cover-led catalog with horizontal shelves, vertical cover cards with badges, a filter panel beside a grid, and a title page with a blurred cover backdrop. Nothing is copied: not the name, logo, colours, illustrations or copy.
 
-The catalog works like the key card inside a box of sweets. A bordeaux box-board lid carries a gold foil mark, a rose tray sits below it, and each story sits in its own pleated cup like one piece of the assortment. Every story has its own wrapper-foil colour, and that colour goes wherever the story goes: the cup tint, the band behind the cover, its buttons, the drop cap, the progress line and the ribbon on its paywall.
+Pagelark's own identity sits in three places:
+- **Dawn**, a warm coral (`#ff8a5c`). A lark sings before sunrise, so the one accent is the colour of first light. It marks every action (Read, Buy, selected chip, the type badge, the active tab, the progress line) and nothing decorative.
+- **Literata** for the wordmark (italic), story titles on the title page, the empty-shelf headline and the reading page. Everything else is Onest, so the catalog stays dense and quiet and the stories read like books.
+- **The lark mark**: a page with a folded corner and a bird. It appears in the top bar, the footer, the first page of every story, the end card and the empty shelf.
 
-The box look stays in the frame and out of the reading column. In the reader the page is plain paper (white, sepia or night), set the way a book is set: Literata at a real line length, indented paragraphs, a drop cap on the opening page, a page number at the foot. The paid part of a story is a box tied with flat satin ribbon in the story's colour and sealed in solid gold foil with the price on it.
+Each story keeps its own spot colour (`--spot`, set by the admin). It only colours that story's drop cap and scene breaks in the reader and the cover placeholder when a story has no cover.
 
-**Key Characteristics:**
-- Bordeaux lid, rose tray, solid gold foil, and one spot colour per story.
-- Literata for everything a reader reads, italic for story names; Onest only for interface labels.
-- No boxed cards: stories sit in cups, separated by space and hairlines.
-- One set of marks for state: ribbon flag = where you stopped, foil seal = bought, sealed ribbon = locked.
+## Colours
 
-## Colors
+Dark is the default for everyone (no `prefers-color-scheme` guessing); light and sepia are a choice in the language and theme menu or in the reader settings. All three themes share the structure below; only the values change.
 
-The palette is committed and splits in two: saturated box materials in the frame, quiet paper in the reading column.
-
-### Primary
-- **Box-board Bordeaux** (lid-bordeaux): the lid band on every reader screen and the admin top bar, plus selected chips and the lid button. A darker rim band (lid-rim) runs along the bottom of the lid.
-- **Gold Foil** (foil-gold): the wordmark, the mark, purchase seals and the admin's publish button.
-
-### Secondary
-- **Wrapper Foils** (spot-ferry-teal, spot-glass-amber, spot-bakery-plum, or any colour the admin picks): each story's own colour, set as `--spot`. It colours that story's primary button, cover band, ribbon, progress fill, page ticks and drop cap. In the dark theme, text uses a lighter mix of it (`--spot-text`).
-
-### Neutral
-- **Rose Tray** (tray-rose): the background of the catalog, story page and library in the light theme. Sepia swaps it for kraft and dark for a near-black plum.
-- **Cup Rose** (cup-rose): the pleated cup behind each cover, tinted 20% toward the story's spot colour.
-- **Wine Ink** (ink-wine) and **Muted Wine** (muted-wine): main and secondary text on the tray.
-- **Page White, Sepia and Night** (page-white, page-sepia, page-night) with **Page Ink** (page-ink): the reading page in each theme.
-- **Focus Blue** (focus-blue): focus rings, and nothing else.
-
-### Named Rules
-**The Wrapper Rule.** A story's spot colour appears only on that story's own surfaces. Shared chrome stays bordeaux and gold.
-**The Solid Foil Rule.** Gold foil is a flat fill with an engraved rim line. It never gets a metallic gradient or a highlight.
+- **Ground**: `bg` for the page, `bg-raise` for the top bar, popovers and sheets, `surface` and `surface-2` for fields, chips and quiet buttons. Rank comes from these tone steps and hairlines (`--line`, `--line-2`), not from borders around cards.
+- **Text**: `text`, `muted` for secondary text (at least 4.5:1 on `bg` in every theme), `faint` only for locked rows and decorative icons.
+- **Dawn**: the action colour. Buttons and selected chips use Dawn with `dawn-ink` text (dark text on coral reads at 7:1). Text links in Dawn use `dawn-text`, a lighter (dark theme) or deeper (light theme) variant that passes 4.5:1.
+- **Free** (mint): the dot on the free-pages chip and the "N pages free" line. Text uses `free-text`, which is deeper in light themes.
+- **Price** (gold): the star and coin icons and the test-mode dot.
+- **Scrim**: the near-black pill behind chips laid over cover art, the same in every theme, so chips stay legible on any cover.
+- **Reading page**: night, white or sepia paper with its own ink, picked in the reader settings.
 
 ## Typography
 
-**Display Font:** Literata (variable, optical sizes 7–72, self-hosted, Cyrillic and Latin)
-**Body Font:** Literata
-**Label Font:** Onest
+- Wordmark: Literata italic 600, 20px.
+- Title page title: Literata 600, 23px on phones, 36px from 760px, balanced.
+- Section headings (shelves, catalog, library): Onest 700, 18–24px.
+- Card titles: Onest 600, 13.5px, two lines at most.
+- Meta and labels: Onest 500, 12–13px, sentence case, no letter spacing.
+- Badges and chips on covers: Onest 600, 10.5–11.5px.
+- Reading: Literata 400 at the reader's size (`--read-size`, 16–24px), line height 1.62, 34em measure, indented paragraphs, hyphenation, a drop cap on page one.
 
-**Character:** A contemporary book face, used the way a printed book uses it. A plain, friendly sans handles the controls, so the interface never competes with the story.
-
-### Hierarchy
-- **Display** (500, 30–31px, line height 1.1): page titles and story titles.
-- **Story name** (italic 500, 17px, line height 1.25): story names in the catalog, library and admin list, the way names are printed on a key card.
-- **Reading** (400, 16–24px set by the reader, default 18px, line height 1.62): page text. Maximum width 34em; paragraphs indented 1.3em with no gap between them; hyphenation on.
-- **UI** (Onest 400–600, 14–15px): buttons, chips and fields.
-- **Label** (Onest 500, 12.5–13px, sentence case, no letter-spacing): field labels, label-grid terms and section labels.
-
-### Named Rules
-**The Reader Owns the Size Rule.** Reading text size comes only from the reader's setting (`--read-size`). Nothing on the page may fix it.
+**The Reader Owns the Size Rule.** Reading text size comes only from the reader's setting. Nothing on the page may fix it.
 
 ## Layout
 
-The layout is built for phones first. Side margins are 16px (20–24px in the reader), plus the safe-area insets on every edge.
-
-- **Catalog:** two columns on phones, three from 640px, four from 980px, inside a 1120px container.
-- **Story page:** the cover stacks above the details on phones. From 900px it becomes two columns, with a sticky cover panel beside the details.
-- **Reader:** a fixed full-screen layout with a top bar, the scrolling page, and a bottom bar holding the progress track. Tapping the middle of the page hides both bars.
-- **Admin:** three columns at 1280px: the story list (270px), the editor, and a 400px phone preview. The preview hides below 1100px, and everything stacks below 760px.
-
-## Elevation & Depth
-
-Depth comes from physical objects, not panels. Covers cast a soft, layered shadow and show a crease at the spine. Sheets rise from the bottom with a soft shadow. Everything else is flat and separated by tone and hairlines.
-
-### Shadow Vocabulary
-- **Cover** (`0 1px 1px rgba(20,14,16,.2), 0 6px 14px -6px rgba(20,14,16,.45), 0 18px 30px -18px rgba(20,14,16,.5)`): book covers in the catalog, story page, library and paywall.
-- **Sheet** (`0 -10px 40px rgba(20,14,16,.35)`): bottom sheets.
-- **Ribbon** (`0 2px 4px -1px rgba(20,14,16,.45)`): the paywall ribbon bands.
-
-## Shapes
-
-Covers are 2:3, with book corners: tight at the spine and softer at the outer edge (3px 7px 7px 3px). Buttons and chips are pills (999px). Fields are rounded at 14px, sheets at 22px. The pleated cup is a hand-made scalloped mask (`assets/cup.svg`) with fine pleat lines.
+- Container 1240px with 16px gutters plus safe areas.
+- **Top bar** (sticky, blurred `bg-raise`): mark and wordmark, Catalog, search, «Мои покупки», language button. Below 760px the links become 44px icon buttons and search becomes an icon that opens the catalog with its search field focused.
+- **Home**: horizontal shelves, in this order and only when they have stories: Continue reading (from local progress), Popular (stories the admin marked), New (by first publish date), Updated (edited at least a day after first publish), then one shelf per genre with two or more stories. Shelves scroll with snap; arrow buttons appear on wide screens with a pointer. Popular cards are larger. No invented numbers anywhere.
+- **Catalog**: three columns on phones, four from 600px, an auto-fill grid next to a 290px sticky filter panel from 900px. On phones the filters fold into a «Фильтры» disclosure with a count of active filters. Sort is a select beside the heading.
+- **Title page**: a blurred, faded copy of the cover behind the header; the cover (118px on phones, 220px wide), badges, title, page count and free pages; Read/Continue and Buy; then tabs «Описание» (description clamped to four lines with «Подробнее», tags, facts) and «Страницы» (one row per page, a paid-part gate with lock and price, locked rows that are not links).
+- **Reader**: fixed full-screen page between a top bar and a bottom bar with the progress track; the locked part of the track is hatched with a small lock at the boundary.
 
 ## Components
 
-### Buttons
-- **Shape:** pill, 48px tall.
-- **Spot (primary):** the story's colour with white text. Used for Read, Continue and Buy.
-- **Lid:** bordeaux with light text, for actions that don't belong to one story.
-- **Quiet:** transparent with a 1.5px hairline ring, for secondary actions.
-- **Press:** shrinks to 0.97.
+- **Cover card**: 2:3 cover, 6px radius, soft shadow; type badge top-left in Dawn; free-pages chip bottom-left on the scrim (or «Куплено» with a check); a 3px progress line along the bottom when the reader has started it; title and genre · language below.
+- **Buttons**: 46px, 10px radius. Accent (Dawn) for the main action, Quiet (`surface-2`) for the rest, text links for minor actions. Press shrinks to 0.97.
+- **Chips**: 34px, 8px radius, `surface-2`; selected chips fill with Dawn.
+- **Paywall**: the cover dimmed behind a Dawn lock, a blurred halo of the cover behind it, the title, the remaining page count, the Buy button with the price, the test-mode tag and its note. After a test purchase the shackle lifts and the lock fades, then the page turns to the first paid page. This is the one authored motion moment.
+- **Test-mode tag**: a pill with a gold dot and «Оплата в тестовом режиме», shown wherever a price appears and in the footer.
+- **Empty shelf**: a line drawing of a shelf with three dashed outlines and the lark mark, a serif headline and one sentence. No buttons, and never a link to the admin.
 
-### Chips
-- **Style:** a pill outlined by a 1.25px hairline on the tray.
-- **State:** a selected chip fills with bordeaux in the light theme and with wine ink in the dark theme. Genre and language filters share one scrolling row, split by a hairline; language chips toggle on and off.
+## Depth and motion
 
-### Inputs / Fields
-- **Style:** a blush field with no border, a faint inner shadow and a 14px radius.
-- **Focus:** a 2px focus-blue outline.
+Covers carry a soft offset shadow; popovers and sheets a larger one. Everything else is flat. Motion is short and ease-out: page turns slide 28–36px, sheets rise 40px, popovers drop 4px, the unlock lifts the shackle. Reduced motion turns all of it off.
 
-### Navigation
-- **Lid bar:** the mark and the italic gold wordmark on the left; "Мои покупки" (with a ribbon icon) and the language and theme button on the right. Below 380px the slim lid shows only the icon.
+## Do and don't
 
-### Paywall (signature)
-The cover, dimmed, is crossed by two flat satin bands in the story's colour, with bow tails and a solid gold seal showing the price. After a test purchase the bands slide off, staying opaque until near the end of their travel. The seal lifts away and the page turns to the first paid page. The test-mode tag always appears with it.
-
-### Test-mode tag
-A small pill with a dot and the words "Оплата в тестовом режиме", shown wherever a price appears.
-
-## Do's and Don'ts
-
-### Do:
-- **Do** give every new story a spot colour and let it carry that story's surfaces.
-- **Do** keep the reading page plain: no ornaments inside the text except the scene break and the opening drop cap.
-- **Do** show the test-mode tag on every screen with a price, as long as payments are test-only.
-- **Do** take icons from the project sprite (`assets/icons.svg`).
-
-### Don't:
-- **Don't** put stories in bordered cards. Use the cup and space.
-- **Don't** use gradient or metallic foil. Gold is always solid.
+- **Do** keep Dawn for actions and state, nothing ornamental.
+- **Do** show the test-mode tag wherever a price appears while payments are test-only.
+- **Do** build shelves only from what the admin set and what this reader did. No view counts, ratings or "trending" claims.
 - **Don't** link to the admin from any reader screen.
-- **Don't** use emoji or Unicode characters as icons.
+- **Don't** use emoji or Unicode characters as icons; take them from `assets/icons.svg`.
+- **Don't** copy any real catalog's name, logo, colours, illustrations or copy.

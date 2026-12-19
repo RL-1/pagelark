@@ -11,7 +11,10 @@ Needs Node 20 or newer.
 ```sh
 npm install          # only playwright-core, for the browser tests
 npm run dev          # site on http://127.0.0.1:4817, mock GitHub API on :4818
+npm run dev:fixtures # the same, with a demo library of 11 stories served from memory
 ```
+
+The repository ships with an **empty catalog**: readers see an empty shelf until the owner publishes the first story from the admin. `npm run dev:fixtures` replaces `data/` and `media/` with the fixture library from `tests/fixtures/` in memory only; nothing is written to disk, and the fixtures are never published.
 
 - Reader: <http://127.0.0.1:4817/>
 - Admin: <http://127.0.0.1:4817/admin/>
@@ -27,7 +30,8 @@ npm test             # unit tests: paywall, progress, purchases, catalog, page f
                      # site build, publish diff/commit against the mock, i18n, backups
 npm run e2e          # real browser: read free pages, hit the paywall, test-buy, continue;
                      # admin: create a story, add pages and an image, publish to the mock
-npm run screens      # screenshots into ~/Downloads/claude-2026-12-19/pagelark (or a given folder)
+npm run screens      # screenshots (empty site and fixture library, 390/360/1280, dark and light)
+                     # into ~/Downloads/claude-2026-12-19/pagelark-v2 (or a given folder)
 ```
 
 The browser tests use `playwright-core` with an already installed Chromium. If none is found, set `PLAYWRIGHT_CHROMIUM=/path/to/chrome` or run `npx playwright install chromium`.
@@ -35,7 +39,7 @@ The browser tests use `playwright-core` with an already installed Chromium. If n
 ## What is where
 
 ```
-index.html            reader (catalog, story page, reader, paywall, library)
+index.html            reader (home shelves, catalog with filters, title page, reader, paywall, library)
 admin/index.html      the workshop (admin)
 css/                  base.css (tokens, shared parts), reader.css, admin.css
 js/core/              shared logic without DOM: paywall, progress, payments, catalog,
@@ -44,10 +48,11 @@ js/reader/app.js      reader UI
 js/admin/             admin UI, IndexedDB storage, image compression
 data/catalog.json     published catalog (written by the admin)
 data/stories/*.json   one file per published story
-media/                images (sample art is hand-made SVG; uploads become WebP)
+media/                images written by publishing (uploads become WebP); absent until then
 fonts/                Literata and Onest, self-hosted (SIL Open Font License)
-dev/                  local server, mock GitHub API, sample stories and art generators
+dev/                  local server and mock GitHub API
 tests/                unit tests and browser tests
+tests/fixtures/       demo library for tests and screenshots (never shipped)
 ```
 
 ## Story format
@@ -60,6 +65,8 @@ Page text is plain text with a few marks:
 - a line starting with `— ` (or `- `): a line of dialogue
 - `**bold**`, `*italic*`
 - `* * *` on its own line: scene break
+
+Each story also has a **type** (Рассказ, Повесть or Роман, shown as a badge on its cover), a **«В Популярном»** checkbox that puts it on the home page's Popular shelf, and a first-publish date kept automatically; the New shelf sorts by it and the Updated shelf shows stories edited at least a day after that.
 
 `freeUntil` is the number of free pages. `freeUntil: 4` means pages 1–4 are free and the paywall stands before page 5. A price of 0, or `freeUntil` equal to the page count, makes the story free.
 
@@ -111,9 +118,9 @@ In every option the publish step would write only the free pages to the public s
 
 ## Languages
 
-The interface is in Russian, Ukrainian and English; the default comes from the browser and the reader can switch in «Язык и тема». Stories are in whatever language the admin writes them; each story has a language and the catalog can filter by it.
+The interface is in Russian, Ukrainian and English; the default comes from the browser and the reader can switch in the language and theme menu in the top bar (dark by default, light and sepia as options). Stories are in whatever language the admin writes them; each story has a language and the catalog can filter by it.
 
 ## Licences and credits
 
-- Sample stories and illustrations are original, made for this project.
+- Fixture stories and illustrations in `tests/fixtures/` are original, made for this project's tests.
 - Fonts: Literata (TypeTogether for Google) and Onest, both under the SIL Open Font License 1.1.

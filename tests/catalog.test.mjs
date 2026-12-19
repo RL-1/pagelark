@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { buildCatalog, filterCatalog, facets, slugify, validateStory, storyFile } from '../js/core/catalog.js';
+import { readFileSync, existsSync } from 'node:fs';
+import { buildCatalog, filterCatalog, facets, slugify, validateStory, storyFile, catalogEntry, sortCatalog, homeRows, wasUpdated, TYPES } from '../js/core/catalog.js';
+import { fixtureSiteFiles } from './fixtures/library.mjs';
 import { renderPageText, excerpt } from '../js/core/format.js';
 import { buildSiteFiles, referencedMedia } from '../js/core/sitebuild.js';
 
@@ -42,7 +43,7 @@ test('filter by genre, language and words (case and ё insensitive)', () => {
   assert.deepEqual(filterCatalog(entries, { q: 'GLASS' }).map((e) => e.slug), ['c']);
   assert.deepEqual(filterCatalog(entries, { q: 'пекарня' }).map((e) => e.slug), ['b']);
   assert.deepEqual(filterCatalog(entries, { q: 'nothing' }), []);
-  assert.deepEqual(facets(entries), { genres: ['romance', 'drama', 'fantasy'], langs: ['ru', 'uk', 'en'] });
+  assert.deepEqual(facets(entries), { genres: ['romance', 'drama', 'fantasy'], langs: ['ru', 'uk', 'en'], types: ['story'] });
 });
 
 test('slugify transliterates Cyrillic', () => {
@@ -80,15 +81,70 @@ test('site build includes only published stories and their media', async () => {
   assert.deepEqual(referencedMedia(stories[0]).sort(), ['media/c.webp', 'media/p.webp']);
 });
 
-test('the seeded catalog matches the seeded story files', () => {
+test('the live site ships with an empty catalog and no story files or media', () => {
   const cat = JSON.parse(readFileSync(new URL('../data/catalog.json', import.meta.url)));
-  assert.equal(cat.stories.length, 3);
+  assert.equal(cat.format, 'pagelark-catalog');
+  assert.deepEqual(cat.stories, []);
+  assert.equal(existsSync(new URL('../data/stories', import.meta.url)), false);
+  assert.equal(existsSync(new URL('../media', import.meta.url)), false);
+});
+
+test('the fixture library builds a consistent site (11 stories, every image present)', async () => {
+  const files = await fixtureSiteFiles();
+  const cat = JSON.parse(new TextDecoder().decode(files.get('data/catalog.json')));
+  assert.equal(cat.stories.length, 11);
   for (const e of cat.stories) {
-    const s = JSON.parse(readFileSync(new URL(`../data/stories/${e.slug}.json`, import.meta.url)));
+    const s = JSON.parse(new TextDecoder().decode(files.get(`data/stories/${e.slug}.json`)));
     assert.equal(s.pages.length, e.pageCount);
-    assert.ok(s.pages.length >= 10 && s.pages.length <= 15, `${e.slug} has 10-15 pages`);
-    assert.ok(e.freeUntil > 0 && e.freeUntil < e.pageCount);
-    for (const p of referencedMedia(s)) readFileSync(new URL(`../${p}`, import.meta.url));
+    assert.ok(TYPES.includes(e.type));
+    assert.ok(e.createdAt > 0 && e.updatedAt >= e.createdAt);
+    for (const p of referencedMedia(s)) assert.ok(files.has(p), p);
   }
-  assert.ok(cat.stories.some((s) => s.lang !== 'ru'), 'one story is not Russian');
+  assert.ok(cat.stories.some((s) => s.featured) && cat.stories.some((s) => !s.featured));
+  assert.deepEqual(new Set(cat.stories.map((s) => s.lang)), new Set(['ru', 'uk', 'en']));
+});
+
+test('published files carry type, featured and dates; unknown type falls back to story', () => {
+  const f = storyFile(mk({ slug: 'x', type: 'comic', featured: 1, createdAt: 3, updatedAt: 9 }));
+  assert.equal(f.type, 'story');
+  assert.equal(f.featured, true);
+  assert.equal(f.createdAt, 3);
+  assert.equal(storyFile(mk({ slug: 'y', updatedAt: 9 })).createdAt, 9, 'old stories use updatedAt');
+  assert.equal(catalogEntry(mk({ slug: 'z', type: 'novel' })).type, 'novel');
+});
+
+const DAY = 24 * 3600 * 1000;
+const entries = [
+  { slug: 'a', title: 'Б', genre: 'romance', lang: 'ru', type: 'story', order: 2, price: 10, freeUntil: 2, pageCount: 6, createdAt: 10 * DAY, updatedAt: 10 * DAY, featured: true },
+  { slug: 'b', title: 'А', genre: 'romance', lang: 'en', type: 'novel', order: 1, price: 10, freeUntil: 5, pageCount: 9, createdAt: 20 * DAY, updatedAt: 20 * DAY + 60_000 },
+  { slug: 'c', title: 'В', genre: 'drama', lang: 'uk', type: 'novella', order: 3, price: 0, freeUntil: 4, pageCount: 4, createdAt: 5 * DAY, updatedAt: 30 * DAY },
+];
+
+test('filter by type and by free pages', () => {
+  assert.deepEqual(filterCatalog(entries, { type: 'novel' }).map((e) => e.slug), ['b']);
+  assert.deepEqual(filterCatalog(entries, { free: '3' }).map((e) => e.slug), ['b', 'c'], 'a free story counts as enough free pages');
+  assert.deepEqual(filterCatalog(entries, { free: '5' }).map((e) => e.slug), ['b', 'c']);
+  assert.deepEqual(filterCatalog(entries, { free: 'all' }).map((e) => e.slug), ['c']);
+  assert.deepEqual(facets(entries).types, ['story', 'novella', 'novel']);
+});
+
+test('sorting: shelf order, newest, recently updated, most free pages, title', () => {
+  assert.deepEqual(sortCatalog(entries, 'shelf').map((e) => e.slug), ['b', 'a', 'c']);
+  assert.deepEqual(sortCatalog(entries, 'new').map((e) => e.slug), ['b', 'a', 'c']);
+  assert.deepEqual(sortCatalog(entries, 'updated').map((e) => e.slug), ['c', 'b', 'a']);
+  assert.deepEqual(sortCatalog(entries, 'free').map((e) => e.slug), ['c', 'b', 'a']);
+  assert.deepEqual(sortCatalog(entries, 'title').map((e) => e.slug), ['b', 'a', 'c']);
+  assert.deepEqual(sortCatalog(entries, 'nonsense').map((e) => e.slug), ['b', 'a', 'c']);
+  assert.equal(entries[0].slug, 'a', 'input not mutated');
+});
+
+test('home rows come only from admin fields and local reading, empty rows left out', () => {
+  const rows = homeRows(entries, { reading: [{ slug: 'c' }, { slug: 'gone' }] });
+  assert.deepEqual(rows.map((r) => r.id + (r.genre ? ':' + r.genre : '')), ['continue', 'popular', 'new', 'updated', 'genre:romance']);
+  assert.deepEqual(rows[0].items.map((e) => e.slug), ['c']);
+  assert.deepEqual(rows[1].items.map((e) => e.slug), ['a']);
+  assert.deepEqual(rows[3].items.map((e) => e.slug), ['c'], 'a one-minute edit is not an update');
+  assert.equal(wasUpdated(entries[1]), false);
+  assert.deepEqual(homeRows([]), []);
+  assert.deepEqual(homeRows(entries.map((e) => ({ ...e, featured: false }))).map((r) => r.id).includes('popular'), false);
 });

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DICT, UI_LANGS, createI18n, detectLang } from '../js/core/i18n.js';
-import { GENRES, LANGS, CURRENCIES } from '../js/core/catalog.js';
+import { GENRES, LANGS, CURRENCIES, TYPES, SORTS, FREE_STEPS } from '../js/core/catalog.js';
 
 const placeholders = (v) => [...JSON.stringify(v).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((x) => x !== 'n').sort().join(',');
 
@@ -31,7 +31,8 @@ test('every key used in the code exists', () => {
   for (const f of files) for (const m of readFileSync(f, 'utf8').matchAll(/\bt\(\s*'([a-zA-Z.]+)'/g)) if (!m[1].endsWith('.')) used.add(m[1]);
   const dyn = [
     ...GENRES.map((g) => 'genre.' + g), ...LANGS.map((l) => 'langname.' + l), ...LANGS.map((l) => 'langshort.' + l),
-    ...CURRENCIES.map((c) => 'admin.f.currency.' + c), 'theme.light', 'theme.sepia', 'theme.dark', 'admin.status.draft', 'admin.status.published',
+    ...CURRENCIES.map((c) => 'admin.f.currency.' + c), ...TYPES.map((x) => 'type.' + x), ...SORTS.map((x) => 'sort.' + x),
+    ...FREE_STEPS.filter((x) => x !== 'all').map((x) => 'catalog.free' + x), 'home.continue', 'home.popular', 'home.new', 'home.updated', 'theme.light', 'theme.sepia', 'theme.dark', 'admin.status.draft', 'admin.status.published',
     ...['title', 'slug', 'slugTaken', 'lang', 'pages', 'price', 'freeUntil'].map((v) => 'valid.' + v),
     ...['network', 'token', 'forbidden', 'notFound', 'emptyRepo', 'conflict', 'unknown'].map((v) => 'pub.err.' + v),
     ...['ref', 'diff', 'blobs', 'tree', 'commit', 'update', 'done'].map((v) => 'pub.step.' + v),

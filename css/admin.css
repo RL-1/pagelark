@@ -1,15 +1,23 @@
-/* Pagelark workshop. The same box, opened on the work table: the lid becomes
-   the top bar, the key card becomes the form, the reader sits in a phone. */
+/* Pagelark workshop. A light work table under the reader's dark top bar:
+   the same Dawn accent marks the one action that matters, Publish. */
 
 :root {
-  --a-bg: #ebe6e8;
-  --a-panel: #fdfcfc;
-  --a-line: #e4d2cc;
-  --a-line-2: #d3bab3;
-  --a-ink: #2d1118;
-  --a-muted: #77525b;
-  --a-hover: #f3eef0;
+  --a-bg: #f0edef;
+  --a-panel: #ffffff;
+  --a-line: #e2dce0;
+  --a-line-2: #cec5cb;
+  --a-ink: #1d181c;
+  --a-muted: #625860;
+  --a-hover: #f5f2f4;
   --a-danger: #a02a2a;
+  /* top bar and publish button, matching the reader */
+  --lid: #1b171c;
+  --lid-2: #2d272f;
+  --lid-ink: #f1eaed;
+  --lid-muted: #b3a7af;
+  --foil: #ff8a5c;
+  --foil-ink: #1f0e07;
+  --focus: #1e5a8c;
   color-scheme: light;
 }
 body { background: var(--a-bg); color: var(--a-ink); font-size: 14px; }
@@ -20,11 +28,11 @@ body { background: var(--a-bg); color: var(--a-ink); font-size: 14px; }
   display: flex; align-items: center; gap: 16px; padding: 10px 18px; min-height: 60px;
   background: var(--lid);
   color: var(--lid-ink);
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--foil) 55%, transparent);
+  box-shadow: inset 0 -1px 0 rgba(244, 232, 238, 0.09);
 }
 .abrand { display: inline-flex; align-items: center; gap: 10px; color: var(--lid-ink); text-decoration: none; margin-right: auto; }
 .abrand-mark { width: 26px; height: 26px; color: var(--foil); }
-.abrand b { font: italic 600 20px/1 var(--serif); color: var(--foil); }
+.abrand b { font: italic 600 20px/1 var(--serif); color: var(--lid-ink); }
 .abrand-sub { font: 400 14px/1 var(--sans); color: var(--lid-muted); margin-left: 4px; }
 .atop-actions { display: flex; align-items: center; gap: 6px; }
 .atop .abtn-ghost { color: var(--lid-ink); box-shadow: none; }
@@ -41,7 +49,7 @@ body { background: var(--a-bg); color: var(--a-ink); font-size: 14px; }
 .abtn:active { transform: translateY(1px); }
 .abtn[disabled] { opacity: 0.45; cursor: not-allowed; transform: none; }
 .abtn-ghost { background: transparent; box-shadow: none; }
-.abtn-ghost:hover { background: rgba(75, 21, 39, 0.07); }
+.abtn-ghost:hover { background: rgba(30, 20, 28, 0.06); }
 .abtn-small { min-height: 30px; padding: 0 10px; font-size: 13px; }
 .abtn-wide { width: 100%; justify-content: center; margin-top: 8px; }
 .abtn-danger { color: var(--a-danger); }
@@ -80,7 +88,7 @@ body { background: var(--a-bg); color: var(--a-ink); font-size: 14px; }
   display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 8px; border-radius: 10px;
   background: transparent; border: 0; color: inherit; cursor: pointer;
 }
-.sitem:hover { background: rgba(75, 21, 39, 0.05); }
+.sitem:hover { background: rgba(30, 20, 28, 0.05); }
 .sitem.is-on { background: var(--a-panel); box-shadow: 0 0 0 1px var(--a-line), 0 2px 6px -3px rgba(20, 14, 16, 0.2); }
 .sitem-cover { width: 34px; aspect-ratio: 2 / 3; border-radius: 2px 4px 4px 2px; background: var(--spot); flex: none; overflow: hidden; }
 .sitem-cover img { width: 100%; height: 100%; object-fit: cover; }
@@ -88,8 +96,8 @@ body { background: var(--a-bg); color: var(--a-ink); font-size: 14px; }
 .sitem-title { font: italic 500 15px/1.2 var(--serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sitem-meta { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--a-muted); }
 .pill { padding: 2px 7px; border-radius: 999px; font: 600 11px/1.3 var(--sans); }
-.pill-draft { background: #eadfdb; color: #6b4a52; }
-.pill-published { background: color-mix(in srgb, var(--foil) 30%, #fff); color: #5a3d08; }
+.pill-draft { background: #e8e3e6; color: #574d55; }
+.pill-published { background: #dff2e6; color: #1b5e37; }
 .warn { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--a-danger); color: #fff; font: 700 11px/1 var(--sans); }
 
 .amain { overflow-y: auto; padding: 22px 28px 60px; background: var(--a-panel); }
@@ -152,7 +160,7 @@ body { background: var(--a-bg); color: var(--a-ink); font-size: 14px; }
 .apage.is-on { background: #fff; box-shadow: inset 0 0 0 1.5px var(--lid); }
 .apage-no { font: 600 13px/1 var(--sans); color: var(--a-muted); text-align: center; font-variant-numeric: tabular-nums; }
 .apage-text { font-size: 12.5px; line-height: 1.35; color: var(--a-ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.apage.is-paid .apage-no { color: #a5848b; }
+.apage.is-paid .apage-no { color: #9a8f97; }
 .apage-img { width: 36px; height: 24px; object-fit: cover; border-radius: 3px; }
 .aribbon { display: flex; align-items: center; gap: 6px; margin: 4px 0; padding: 6px 8px; border-radius: 8px; color: #fff; font: 600 12px/1 var(--sans); background: var(--lid); }
 .aribbon .icon-s { color: var(--foil); }
@@ -239,3 +247,7 @@ body { background: var(--a-bg); color: var(--a-ink); font-size: 14px; }
   .atop { flex-wrap: wrap; }
   .abrand-sub { display: none; }
 }
+
+.acheck { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; cursor: pointer; }
+.afield .acheck input { flex: none; width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; box-shadow: none; background: none; accent-color: #d9582c; }
+.ashell:not(.is-publish):not(:has(.apreview)) { grid-template-columns: 270px minmax(0, 1fr); }

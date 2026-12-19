@@ -1,11 +1,6 @@
-// Writes the three sample stories into data/ (catalog + one JSON per story).
-// The stories are original, written for Pagelark as samples.
-// Run: node dev/seed.mjs
+// Three long sample stories (original, written for Pagelark). Test fixtures only:
+// the live site ships with an empty catalog.
 
-import { writeFileSync, mkdirSync } from 'node:fs';
-import { buildSiteFiles } from '../js/core/sitebuild.js';
-
-const T0 = Date.UTC(2026, 11, 18, 9, 0, 0);
 
 const ferry = {
   slug: 'posledniy-parom',
@@ -380,20 +375,4 @@ const bakery = {
   ],
 };
 
-const stories = [ferry, glass, bakery].map((s, i) => ({
-  ...s,
-  id: `seed-${s.slug}`,
-  status: 'published',
-  updatedAt: T0 + i * 60_000,
-}));
-
-const root = new URL('../', import.meta.url);
-const { files, missing } = await buildSiteFiles({
-  stories,
-  siteTitle: 'Pagelark',
-  getMedia: async () => new Uint8Array(0), // media already lives in media/
-});
-if (missing.length) throw new Error('missing ' + missing);
-mkdirSync(new URL('data/stories/', root), { recursive: true });
-for (const [path, bytes] of files) if (path.startsWith('data/')) writeFileSync(new URL(path, root), bytes);
-console.log('seeded', stories.map((s) => `${s.slug} (${s.pages.length} pages, free ${s.freeUntil})`).join(', '));
+export const sampleStories = [ferry, glass, bakery];

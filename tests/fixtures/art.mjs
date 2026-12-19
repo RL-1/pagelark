@@ -1,13 +1,8 @@
 // Generates the seed illustrations as SVG: flat overprinting inks on paper with
 // grain, like a two- or three-colour risograph print. All art here is original.
-// Run: node dev/art.mjs   (writes media/*.svg)
+// Test fixtures only: none of this ships in media/. sampleArt() returns name -> SVG text.
 
-import { writeFileSync, mkdirSync } from 'node:fs';
-
-const OUT = new URL('../media/', import.meta.url);
-mkdirSync(OUT, { recursive: true });
-
-function svg(w, h, paper, body, { grain = 0.5, seed = 4 } = {}) {
+export function svg(w, h, paper, body, { grain = 0.5, seed = 4 } = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
 <defs>
 <filter id="grain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
@@ -24,10 +19,10 @@ ${body}
 `;
 }
 
-const ink = (c, o = 1) => `fill="${c}"${o < 1 ? ` fill-opacity="${o}"` : ''}`;
-const lines = (x1, x2, y0, n, gap, color, w = 3, o = 1) =>
+export const ink = (c, o = 1) => `fill="${c}"${o < 1 ? ` fill-opacity="${o}"` : ''}`;
+export const lines = (x1, x2, y0, n, gap, color, w = 3, o = 1) =>
   Array.from({ length: n }, (_, i) => `<line x1="${x1}" x2="${x2}" y1="${y0 + i * gap}" y2="${y0 + i * gap}" stroke="${color}" stroke-width="${w}" stroke-opacity="${o}" stroke-linecap="round"/>`).join('');
-const wave = (y, w, amp, len, color, sw = 3, o = 1) => {
+export const wave = (y, w, amp, len, color, sw = 3, o = 1) => {
   let d = `M0 ${y}`;
   for (let x = 0; x <= w; x += len) d += ` q${len / 4} ${-amp} ${len / 2} 0 t${len / 2} 0`;
   return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-opacity="${o}" stroke-linecap="round"/>`;
@@ -249,5 +244,6 @@ const files = {
   'bakery-loaf.svg': bakeryLoaf,
   'bakery-dawn.svg': bakeryDawn,
 };
-for (const [name, body] of Object.entries(files)) writeFileSync(new URL(name, OUT), body.replace(/\n{2,}/g, '\n'));
-console.log('wrote', Object.keys(files).length, 'svg files');
+export function sampleArt() {
+  return Object.fromEntries(Object.entries(files).map(([k, v]) => [k, v.replace(/\n{2,}/g, '\n')]));
+}

@@ -44,10 +44,11 @@ An original story-reading site; it must not copy any existing app's name, art, c
 
 - Name: Pagelark (chosen by the build agent; alternates offered to the owner).
 - Brief asks for a warm, book-like identity with good serif reading type, generous measure and leading, tactile covers; it must not look AI-made or templated.
+- Owner's follow-up: the layout should feel like a manga/webtoon catalog site (remanga.org named as the reference): dark-first, cover shelves, filter panel, title page with backdrop. Patterns only; nothing of that site's name, logo, colours, art or copy.
 
 ## Evidence on Hand
 
-Three seed stories written by the build agent, with self-made SVG art. No real authors, reviews, readers counts or ratings exist; none may be invented.
+None on the live site: the owner asked to remove the three sample stories, so the catalog ships empty and fills only from the admin. A fixture library in `tests/fixtures/` exists for tests and screenshots only. No real authors, reviews, reader counts or ratings exist; none may be invented, so shelves use only admin fields (featured, type, dates) and the reader's own progress.
 
 ## Product Principles
 
@@ -58,4 +59,4 @@ Three seed stories written by the build agent, with self-made SVG art. No real a
 
 ## Accessibility & Inclusion
 
-Adjustable font size and three reading themes (light, sepia, dark). Body text contrast at least 4.5:1 in every theme. Cyrillic must render in the chosen faces.
+Dark interface by default, light and sepia as options. Adjustable font size and three reading themes (light, sepia, dark). Body text contrast at least 4.5:1 in every theme. Cyrillic must render in the chosen faces.

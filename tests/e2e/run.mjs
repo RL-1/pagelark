@@ -1,12 +1,17 @@
-// End-to-end run in a real browser (Chromium via playwright-core):
-//   reader: read the free pages, hit the paywall, test-buy, continue to the end
-//   admin:  create a story, add pages and an image, publish to the mock GitHub
+// End-to-end run in a real browser (Chromium via playwright-core), against two sites:
+//   live:     the real files, as shipped: an empty catalog
+//             reader shows the empty shelf; admin starts empty, "load from site" says so,
+//             then creates a story with type and featured, and publishes it to the mock GitHub
+//   fixtures: the same code with the test library from tests/fixtures served in data/ and media/
+//             reader: shelves, catalog filters, title page, free pages, paywall, test purchase,
+//             library, languages; admin loads the published stories on first open
 // Run: npm run e2e   (starts its own servers on free ports and stops them)
 
 import assert from 'node:assert/strict';
 import { launch } from './browser.mjs';
 import { startStatic, repoFiles } from '../../dev/server.mjs';
 import { createMockGitHub } from '../../dev/mock-github.mjs';
+import { fixtureSiteFiles } from '../fixtures/library.mjs';
 
 let passed = 0;
 const results = [];
@@ -21,147 +26,74 @@ async function step(name, fn) {
   }
 }
 
-const site = await startStatic(0);
-const SITE = `http://127.0.0.1:${site.address().port}`;
+const overlay = await fixtureSiteFiles();
+const live = await startStatic(0);
+const LIVE = `http://127.0.0.1:${live.address().port}`;
+const fx = await startStatic(0, undefined, { overlay });
+const FX = `http://127.0.0.1:${fx.address().port}`;
 const mock = createMockGitHub({ owner: 'owner', repo: 'pagelark', files: await repoFiles() });
 const MOCK = `http://127.0.0.1:${await mock.listen(0)}`;
 const browser = await launch();
 const errors = [];
+const phoneOpts = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'ru-RU', deviceScaleFactor: 2 };
 
 try {
-  /* ---------------- reader ---------------- */
-  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'ru-RU', deviceScaleFactor: 2 });
-  const r = await phone.newPage();
-  r.on('pageerror', (e) => errors.push('reader: ' + e.message));
+  /* ================= live site: empty catalog ================= */
+  const empty = await browser.newContext(phoneOpts);
+  const e = await empty.newPage();
+  e.on('pageerror', (err) => errors.push('empty reader: ' + err.message));
 
-  await step('catalog lists the three sample stories with free-page labels', async () => {
-    await r.goto(SITE + '/');
-    await r.waitForSelector('.piece');
-    assert.equal(await r.locator('.piece').count(), 3);
-    assert.match(await r.locator('.piece').first().innerText(), /4 страницы бесплатно/);
-    assert.match(await r.locator('.keycard').innerText(), /Оплата в тестовом режиме/);
+  await step('empty site: home shows the empty shelf, dark by default, no admin link', async () => {
+    await e.goto(LIVE + '/');
+    await e.waitForSelector('.shelf-empty');
+    assert.equal(await e.locator('.shelf-empty h1').innerText(), 'Полка пока пустая');
+    assert.equal(await e.locator('.card').count(), 0);
+    assert.equal(await e.locator('a[href*="admin"]').count(), 0);
+    assert.equal(await e.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    assert.match(await e.locator('.foot').innerText(), /Оплата в тестовом режиме/);
   });
 
-  await step('catalog filters by language and search', async () => {
-    await r.click('.chip[data-filter=lang][data-value=uk]');
-    assert.equal(await r.locator('.piece').count(), 1);
-    await r.click('.chip[data-filter=lang][data-value=uk]');
-    await r.fill('input[name=q]', 'ветер');
-    await r.waitForFunction(() => document.querySelectorAll('.piece').length === 1);
-    await r.fill('input[name=q]', '');
-    await r.waitForFunction(() => document.querySelectorAll('.piece').length === 3);
+  await step('empty site: catalog and library say so plainly', async () => {
+    await e.goto(LIVE + '/#/catalog');
+    await e.waitForSelector('.catalog');
+    assert.match(await e.locator('#empty').innerText(), /пока нет историй/);
+    assert.equal(await e.locator('.fpanel').count(), 0, 'no filters for an empty shelf');
+    await e.goto(LIVE + '/#/library');
+    await e.waitForSelector('.library .empty');
+    assert.equal(await e.locator('.library .btn').count(), 0, 'no "choose a story" button when there is none');
+    await e.goto(LIVE + '/#/s/no-such-story');
+    await e.waitForSelector('.empty-page');
   });
+  await empty.close();
 
-  await step('story page shows the label grid and a read button', async () => {
-    await r.click('.piece >> nth=0');
-    await r.waitForSelector('.story-title');
-    assert.equal(await r.locator('.story-title').innerText(), 'Последний паром на Сольвику');
-    assert.match(await r.locator('.label-grid').innerText(), /12 страниц/);
-  });
-
-  await step('reads the 4 free pages by button, tap and swipe', async () => {
-    await r.click('[data-act=read]');
-    await r.waitForSelector('.leaf-page');
-    assert.match(await r.locator('.folio').innerText(), /Страница 1 из 12/);
-    await r.click('.rbar [data-act=next]');
-    await r.waitForFunction(() => document.querySelector('.folio').textContent.includes('Страница 2'));
-    // tap the right edge of the page
-    const box = await r.locator('#stage').boundingBox();
-    await r.mouse.click(box.x + box.width * 0.9, box.y + box.height * 0.5);
-    await r.waitForFunction(() => document.querySelector('.folio').textContent.includes('Страница 3'));
-    // swipe left with touch pointer events
-    await r.locator('#stage').dispatchEvent('pointerdown', { pointerType: 'touch', clientX: 300, clientY: 400, isPrimary: true });
-    await r.locator('#stage').dispatchEvent('pointermove', { pointerType: 'touch', clientX: 200, clientY: 405, isPrimary: true });
-    await r.locator('#stage').dispatchEvent('pointerup', { pointerType: 'touch', clientX: 120, clientY: 408, isPrimary: true });
-    await r.waitForFunction(() => document.querySelector('.folio').textContent.includes('Страница 4'));
-    assert.match(await r.locator('.leaf').last().innerText(), /Дом вдовы стоял над бухтой/);
-  });
-
-  await step('page 5 is the paywall; next is disabled; deep link cannot skip it', async () => {
-    await r.click('.rbar [data-act=next]');
-    await r.waitForSelector('.leaf-paywall .pw-buy');
-    assert.equal(await r.locator('.rbar [data-act=next]').isDisabled(), true);
-    assert.match(await r.locator('.leaf-paywall').innerText(), /Ещё 8 страниц/);
-    assert.match(await r.locator('.leaf-paywall').innerText(), /Оплата в тестовом режиме/);
-    const other = await phone.newPage();
-    await other.goto(SITE + '/#/r/posledniy-parom/9');
-    await other.waitForSelector('.leaf-paywall');
-    await other.close();
-  });
-
-  await step('position is remembered after reload', async () => {
-    await r.goto(SITE + '/#/s/posledniy-parom');
-    await r.waitForSelector('[data-act=read]');
-    assert.match(await r.locator('[data-act=read]').innerText(), /Продолжить со стр\. 4/);
-  });
-
-  await step('cancelling the test purchase keeps the story locked', async () => {
-    await r.click('[data-act=read]');
-    await r.click('.rbar [data-act=next]');
-    await r.click('.pw-buy');
-    await r.waitForSelector('dialog.sheet[open]');
-    assert.match(await r.locator('dialog.sheet').innerText(), /Тестовая покупка/);
-    await r.click('dialog.sheet .btn-quiet');
-    await r.waitForSelector('dialog.sheet', { state: 'detached' });
-    assert.equal(await r.evaluate(() => localStorage.getItem('pagelark:purchases')), null);
-  });
-
-  await step('test purchase unties the ribbon and opens page 5', async () => {
-    await r.click('.pw-buy');
-    await r.click('dialog.sheet .btn-spot');
-    await r.waitForFunction(() => document.querySelector('.folio')?.textContent.includes('Страница 5'), null, { timeout: 5000 });
-    await r.waitForFunction(() => document.querySelectorAll('.leaf').length === 1);
-    assert.match(await r.locator('.leaf').innerText(), /Это почерк отца/);
-    const p = JSON.parse(await r.evaluate(() => localStorage.getItem('pagelark:purchases')));
-    assert.equal(p['posledniy-parom'].test, true);
-  });
-
-  await step('continues through the paid pages to the end card', async () => {
-    for (let i = 5; i < 12; i++) await r.keyboard.press('ArrowRight');
-    await r.waitForFunction(() => document.querySelector('.folio').textContent.includes('Страница 12'));
-    await r.keyboard.press('ArrowRight');
-    await r.waitForSelector('.theend');
-  });
-
-  await step('library lists the bought story', async () => {
-    await r.goto(SITE + '/#/library');
-    await r.waitForSelector('.shelf-row');
-    assert.match(await r.locator('.library').innerText(), /Последний паром на Сольвику/);
-    assert.match(await r.locator('.library').innerText(), /тест/);
-  });
-
-  await step('interface switches to Ukrainian and English', async () => {
-    await r.goto(SITE + '/');
-    await r.click('[data-act=settings]');
-    await r.click('.segmented label:has(input[value=uk])');
-    await r.waitForFunction(() => document.querySelector('.keycard h1')?.textContent === 'Сьогодні в коробці');
-    await r.click('[data-act=settings]');
-    await r.click('.segmented label:has(input[value=en])');
-    await r.waitForFunction(() => document.querySelector('.keycard h1')?.textContent === 'In the box today');
-    assert.equal(await r.evaluate(() => document.documentElement.lang), 'en');
-  });
-  await phone.close();
-
-  /* ---------------- admin ---------------- */
   const desk = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: 'ru-RU' });
   const a = await desk.newPage();
-  a.on('pageerror', (e) => errors.push('admin: ' + e.message));
+  a.on('pageerror', (err) => errors.push('admin: ' + err.message));
   a.on('dialog', (d) => d.accept());
 
-  await step('admin loads the published stories from the site on first open', async () => {
-    await a.goto(SITE + '/admin/');
-    await a.waitForSelector('.sitem');
-    assert.equal(await a.locator('.sitem').count(), 3);
+  await step('admin works from empty: no stories, "load from site" reports an empty site', async () => {
+    await a.goto(LIVE + '/admin/');
+    await a.waitForSelector('.aempty');
+    assert.equal(await a.locator('.sitem').count(), 0);
+    await a.click('[data-act=load-site]');
+    await a.waitForFunction(() => /нет опубликованных историй/.test(document.getElementById('toast').textContent));
+    assert.equal(await a.locator('.sitem').count(), 0);
   });
 
-  await step('creates a story with details', async () => {
+  await step('creates a story with details, type and the Popular flag', async () => {
     await a.click('.aside [data-act=new]');
     await a.fill('[data-field=title]', 'The Night Train Letters');
     assert.equal(await a.inputValue('[data-field=slug]'), 'the-night-train-letters');
     await a.selectOption('[data-field=lang]', 'en');
     await a.selectOption('[data-field=genre]', 'drama');
+    await a.selectOption('[data-field=type]', 'novella');
+    await a.check('[data-field=featured]');
     await a.fill('[data-field=description]', 'A conductor keeps the letters nobody collects.');
     await a.fill('[data-field=price]', '15');
+    const s = await a.evaluate(() => window.__pagelarkAdmin.state.stories[0]);
+    assert.equal(s.type, 'novella');
+    assert.equal(s.featured, true);
+    assert.ok(s.createdAt > 0);
   });
 
   await step('adds three pages with formatting and an image, moves the paywall to after page 1', async () => {
@@ -169,7 +101,7 @@ try {
     await a.fill('#ptext', 'The train left at nine.\n\n— Tickets, please.');
     await a.click('[data-fmt=italic]');
     await a.click('[data-act=page-add]');
-    await a.fill('#ptext', 'Page two, **behind the ribbon**.');
+    await a.fill('#ptext', 'Page two, **behind the lock**.');
     // a real PNG made by the browser itself
     const png = await a.screenshot({ clip: { x: 0, y: 0, width: 300, height: 200 } });
     await a.setInputFiles('input[data-upload=page]', { name: 'art.png', mimeType: 'image/png', buffer: png });
@@ -195,12 +127,12 @@ try {
     await frame.locator('.prose').filter({ hasText: 'Page three' }).waitFor({ timeout: 5000 });
   });
 
-  await step('marks it published; drafts stay out', async () => {
+  await step('marks it published', async () => {
     await a.click('.aseg label:has(input[value=published])');
     await a.evaluate(() => window.__pagelarkAdmin.flush());
   });
 
-  await step('publishes to the mock GitHub in one commit', async () => {
+  await step('publishes to the mock GitHub in one commit, with type, featured and dates', async () => {
     await a.click('[data-act=view-publish]');
     await a.fill('[name=owner]', 'owner');
     await a.fill('[name=repo]', 'pagelark');
@@ -221,7 +153,10 @@ try {
     assert.deepEqual(c.changed.filter((p) => p.startsWith('data/')).sort(), ['data/catalog.json', 'data/stories/the-night-train-letters.json']);
     assert.equal(c.changed.filter((p) => p.startsWith('media/')).length, 1);
     const cat = await (await fetch(`${MOCK}/__mock/file?path=data/catalog.json`)).json();
-    assert.deepEqual(cat.stories.map((s) => s.slug).sort(), ['hlib-o-pyatiy', 'posledniy-parom', 'the-night-train-letters', 'vetrenaya-ulitsa']);
+    assert.deepEqual(cat.stories.map((s) => s.slug), ['the-night-train-letters']);
+    assert.equal(cat.stories[0].type, 'novella');
+    assert.equal(cat.stories[0].featured, true);
+    assert.ok(cat.stories[0].createdAt > 0);
     const story = await (await fetch(`${MOCK}/__mock/file?path=data/stories/the-night-train-letters.json`)).json();
     assert.equal(story.freeUntil, 1);
     assert.equal(story.pages.length, 3);
@@ -255,16 +190,191 @@ try {
   });
   await desk.close();
 
+  /* ================= fixture site: a full shelf ================= */
+  const phone = await browser.newContext(phoneOpts);
+  const r = await phone.newPage();
+  r.on('pageerror', (err) => errors.push('reader: ' + err.message));
+
+  await step('home: shelves built from admin fields (Popular, New, Updated, genres)', async () => {
+    await r.goto(FX + '/');
+    await r.waitForSelector('.row');
+    const rows = await r.locator('.row h2').allInnerTexts();
+    assert.deepEqual(rows.slice(0, 3), ['Популярное', 'Новинки', 'Обновлённые']);
+    assert.ok(rows.includes('Романтика'));
+    assert.equal(await r.locator('.row-popular .card').count(), 6, 'six stories are marked featured');
+    assert.match(await r.locator('.row-new .card').first().innerText(), /Кофе на двоих/, 'newest first');
+    assert.match(await r.locator('.row-popular .card').first().innerText(), /Повесть[\s\S]*4 бесплатно[\s\S]*Последний паром на Сольвику/);
+  });
+
+  await step('catalog: 11 stories; filters by genre, type, language, free pages and search; sort', async () => {
+    await r.click('.top-catalog');
+    await r.waitForSelector('#grid .card');
+    assert.equal(await r.locator('#grid .card').count(), 11);
+    await r.click('.fbox > summary');
+    await r.click('.chip[data-filter=lang][data-value=uk]');
+    assert.equal(await r.locator('#grid .card').count(), 3);
+    await r.click('.chip[data-filter=type][data-value=story]');
+    assert.equal(await r.locator('#grid .card').count(), 1);
+    assert.equal(await r.locator('#fcount').innerText(), '2');
+    await r.click('.freset');
+    await r.waitForFunction(() => document.querySelectorAll('#grid .card').length === 11);
+    await r.click('.fbox > summary');
+    await r.click('.chip[data-filter=free][data-value=all]');
+    assert.equal(await r.locator('#grid .card').count(), 2);
+    await r.click('.chip[data-filter=free][data-value=""]');
+    await r.fill('#cat-q', 'ветер');
+    await r.waitForFunction(() => document.querySelectorAll('#grid .card').length === 1);
+    await r.fill('#cat-q', '');
+    await r.selectOption('select[name=sort]', 'title');
+    assert.match(await r.locator('#grid .card').first().innerText(), /Бабусина шафа/, 'Russian collation: Cyrillic titles first');
+    await r.goto(FX + '/#/catalog?genre=mystery');
+    await r.waitForFunction(() => document.querySelectorAll('#grid .card').length === 2);
+  });
+
+  await step('title page: badges, tabs, pages list with locks from the paywall on', async () => {
+    await r.goto(FX + '/#/s/posledniy-parom');
+    await r.waitForSelector('.tp-title');
+    assert.equal(await r.locator('.tp-title').innerText(), 'Последний паром на Сольвику');
+    assert.match(await r.locator('.tp-badges').innerText(), /Повесть/);
+    assert.match(await r.locator('.facts').innerText(), /12 страниц/);
+    assert.equal(await r.locator('#panel-pages').isHidden(), true);
+    await r.click('#tab-pages');
+    assert.equal(await r.locator('#panel-about').isHidden(), true);
+    assert.equal(await r.locator('.prow').count(), 12);
+    assert.equal(await r.locator('.prow.is-locked').count(), 8);
+    assert.match(await r.locator('.pgate').innerText(), /Платная часть: 8 страниц[\s\S]*39/);
+    assert.equal(await r.locator('.prow.is-locked a').count(), 0, 'locked pages are not links');
+  });
+
+  await step('reads the 4 free pages by button, tap and swipe', async () => {
+    await r.click('[data-act=read]');
+    await r.waitForSelector('.leaf-page');
+    assert.match(await r.locator('.folio').innerText(), /Страница 1 из 12/);
+    await r.click('.rbar [data-act=next]');
+    await r.waitForFunction(() => document.querySelector('.folio').textContent.includes('Страница 2'));
+    const box = await r.locator('#stage').boundingBox();
+    await r.mouse.click(box.x + box.width * 0.9, box.y + box.height * 0.5);
+    await r.waitForFunction(() => document.querySelector('.folio').textContent.includes('Страница 3'));
+    await r.locator('#stage').dispatchEvent('pointerdown', { pointerType: 'touch', clientX: 300, clientY: 400, isPrimary: true });
+    await r.locator('#stage').dispatchEvent('pointermove', { pointerType: 'touch', clientX: 200, clientY: 405, isPrimary: true });
+    await r.locator('#stage').dispatchEvent('pointerup', { pointerType: 'touch', clientX: 120, clientY: 408, isPrimary: true });
+    await r.waitForFunction(() => document.querySelector('.folio').textContent.includes('Страница 4'));
+    assert.match(await r.locator('.leaf').last().innerText(), /Дом вдовы стоял над бухтой/);
+  });
+
+  await step('page 5 is the paywall; next is disabled; deep link cannot skip it', async () => {
+    await r.click('.rbar [data-act=next]');
+    await r.waitForSelector('.leaf-paywall .pw-buy');
+    assert.equal(await r.locator('.rbar [data-act=next]').isDisabled(), true);
+    assert.match(await r.locator('.leaf-paywall').innerText(), /Ещё 8 страниц/);
+    assert.match(await r.locator('.leaf-paywall').innerText(), /Оплата в тестовом режиме/);
+    const other = await phone.newPage();
+    await other.goto(FX + '/#/r/posledniy-parom/9');
+    await other.waitForSelector('.leaf-paywall');
+    await other.close();
+  });
+
+  await step('position is remembered: the title page offers to continue, home shows it', async () => {
+    await r.goto(FX + '/#/s/posledniy-parom');
+    await r.waitForSelector('[data-act=read]');
+    assert.match(await r.locator('[data-act=read]').innerText(), /Продолжить со стр\. 4/);
+    await r.goto(FX + '/#/');
+    await r.waitForSelector('.row-continue');
+    assert.match(await r.locator('.row-continue').innerText(), /Стр\. 4 из 12/);
+  });
+
+  await step('cancelling the test purchase keeps the story locked', async () => {
+    await r.goto(FX + '/#/r/posledniy-parom/5');
+    await r.waitForSelector('.pw-buy');
+    await r.click('.pw-buy');
+    await r.waitForSelector('dialog.sheet[open]');
+    assert.match(await r.locator('dialog.sheet').innerText(), /Тестовая покупка/);
+    await r.click('dialog.sheet .btn-quiet');
+    await r.waitForSelector('dialog.sheet', { state: 'detached' });
+    assert.equal(await r.evaluate(() => localStorage.getItem('pagelark:purchases')), null);
+  });
+
+  await step('test purchase lifts the lock and opens page 5', async () => {
+    await r.click('.pw-buy');
+    await r.click('dialog.sheet .btn-accent');
+    await r.waitForFunction(() => document.querySelector('.folio')?.textContent.includes('Страница 5'), null, { timeout: 5000 });
+    await r.waitForFunction(() => document.querySelectorAll('.leaf').length === 1);
+    assert.match(await r.locator('.leaf').innerText(), /Это почерк отца/);
+    const p = JSON.parse(await r.evaluate(() => localStorage.getItem('pagelark:purchases')));
+    assert.equal(p['posledniy-parom'].test, true);
+  });
+
+  await step('continues through the paid pages to the end card', async () => {
+    for (let i = 5; i < 12; i++) await r.keyboard.press('ArrowRight');
+    await r.waitForFunction(() => document.querySelector('.folio').textContent.includes('Страница 12'));
+    await r.keyboard.press('ArrowRight');
+    await r.waitForSelector('.theend');
+  });
+
+  await step('after purchase: pages list opens, card says bought, library lists it', async () => {
+    await r.goto(FX + '/#/s/posledniy-parom');
+    await r.click('#tab-pages');
+    assert.equal(await r.locator('.prow.is-locked').count(), 0);
+    assert.match(await r.locator('.pgate').innerText(), /Куплено/);
+    await r.goto(FX + '/#/library');
+    await r.waitForSelector('.shelf-row');
+    assert.match(await r.locator('.library').innerText(), /Последний паром на Сольвику/);
+    assert.match(await r.locator('.library').innerText(), /тест/);
+  });
+
+  await step('top-bar search on desktop shows matches and leads to the catalog', async () => {
+    const wide = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: 'ru-RU' });
+    const w = await wide.newPage();
+    w.on('pageerror', (err) => errors.push('desktop: ' + err.message));
+    await w.goto(FX + '/');
+    await w.waitForSelector('.row');
+    await w.fill('#top-q', 'lighthouse');
+    await w.waitForSelector('.search-pop .hit');
+    assert.equal(await w.locator('.search-pop .hit').count(), 1);
+    await w.press('#top-q', 'Enter');
+    await w.waitForFunction(() => location.hash.startsWith('#/catalog') && document.querySelectorAll('#grid .card').length === 1);
+    await wide.close();
+  });
+
+  await step('interface switches to Ukrainian and English from the top bar', async () => {
+    await r.goto(FX + '/');
+    await r.waitForSelector('.row');
+    await r.click('[data-act=prefs]');
+    await r.click('.prefs-pop label:has(input[value=uk])');
+    await r.waitForFunction(() => document.querySelector('.row-popular h2')?.textContent === 'Популярне');
+    await r.click('[data-act=prefs]');
+    await r.click('.prefs-pop label:has(input[value=en])');
+    await r.waitForFunction(() => document.querySelector('.row-popular h2')?.textContent === 'Popular');
+    assert.equal(await r.evaluate(() => document.documentElement.lang), 'en');
+    await r.click('[data-act=prefs]');
+    await r.click('.prefs-pop label:has(input[value=light])');
+    assert.equal(await r.evaluate(() => document.documentElement.dataset.theme), 'light');
+  });
+  await phone.close();
+
+  const desk2 = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: 'ru-RU' });
+  const a2 = await desk2.newPage();
+  a2.on('pageerror', (err) => errors.push('admin (fixtures): ' + err.message));
+  await step('admin loads the published stories, with type and featured, on first open', async () => {
+    await a2.goto(FX + '/admin/');
+    await a2.waitForSelector('.sitem');
+    assert.equal(await a2.locator('.sitem').count(), 11);
+    assert.equal(await a2.inputValue('[data-field=type]'), 'novella');
+    assert.equal(await a2.isChecked('[data-field=featured]'), true);
+  });
+  await desk2.close();
+
   assert.deepEqual(errors, [], 'no page errors');
   passed++;
   results.push('  ok   no uncaught page errors');
-} catch (e) {
-  console.error(e);
+} catch (err) {
+  console.error(err);
   process.exitCode = 1;
 } finally {
   await browser.close();
   await mock.close();
-  site.close();
+  live.close();
+  fx.close();
   console.log(results.join('\n'));
   console.log(`\n${passed} e2e checks passed${process.exitCode ? ', 1 failed' : ''}`);
   if (errors.length) console.log('page errors:', errors);
