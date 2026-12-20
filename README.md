@@ -48,7 +48,7 @@ The browser tests use `playwright-core` with an already installed Chromium. If n
 ```
 index.html            reader (home shelves, catalog with filters, title page, reader, paywall, library)
 admin/index.html      the workshop (admin)
-css/                  base.css (tokens, dot gauge, placeholder cover, buttons), reader.css, admin.css
+css/                  app.css (the reader app), base.css + admin.css (the admin)
 js/core/              shared logic without DOM: chapters, paywall, wallet, progress, payments,
                       catalog, page text format, site build, publish (GitHub Git Data API),
                       zip, i18n

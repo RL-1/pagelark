@@ -1,19 +1,26 @@
-// Pagelark reader: home shelves, catalog, title page, paged reader with chapter
-// paywalls, wallet and library.
-// Hash routes: #/  #/catalog[?genre=&sort=&q=]  #/s/<slug>  #/r/<slug>/<page>  #/library[?tab=]
+// Pagelark reader: an app shell (tab bar on phones, sidebar on desktop) around home,
+// search, the story page, the paged reader with its paywall sheet, the library, the
+// profile and the wallet.
+// Hash routes: #/  #/catalog[?genre=&sort=&q=&focus=1]  #/shelf/<popular|collection id>
+//              #/s/<slug>  #/r/<slug>/<page>  #/library[?tab=reading|read|bought]
+//              #/profile  #/wallet   (#/library?tab=wallet still leads to the wallet)
 // ?preview=1 turns the page into the admin's live preview (fed by postMessage).
 
 import { createI18n, detectLang, UI_LANGS } from '../core/i18n.js';
 import { createProgressStore, createPrefs } from '../core/progress.js';
 import { TestPaymentProvider, createPurchaseStore, buyCoins, buyStory, unlockChapter } from '../core/payments.js';
 import { createWallet, createUnlockStore, COIN_PACKS } from '../core/wallet.js';
-import { filterCatalog, sortCatalog, homeLayout, facets, wasUpdated, similarStories, completionOf, SORTS, FREE_STEPS, TYPES } from '../core/catalog.js';
+import { filterCatalog, sortCatalog, facets, wasUpdated, similarStories, completionOf, SORTS, FREE_STEPS, TYPES, GENRES } from '../core/catalog.js';
 import { readerSlots, freePages, isPaidStory, paidPages, clampReadable, pageCount, chapterCount } from '../core/paywall.js';
-import { chaptersOf, chapterUnlocked, chapterOfPage } from '../core/chapters.js';
+import { chaptersOf, chapterUnlocked } from '../core/chapters.js';
 import { renderPageText, excerpt } from '../core/format.js';
-import { esc, icon, arrow, meterHtml, priceHtml, priceText, toast, openSheet, prefersReducedMotion, blankCoverHtml, dotNumHtml } from '../ui.js';
+import { esc, icon, setSprite, toast, prefersReducedMotion, blankCoverHtml } from '../ui.js';
+import { openSheet, dragToDismiss } from './sheet.js';
+
+setSprite('assets/app.svg');
 
 const app = document.getElementById('app');
+const tabbar = document.getElementById('tabbar');
 const prefs = createPrefs();
 const progress = createProgressStore();
 const purchases = createPurchaseStore();
@@ -23,12 +30,12 @@ const i18n = createI18n(prefs.get().lang || detectLang());
 const t = i18n.t;
 const PREVIEW = new URLSearchParams(location.search).has('preview');
 const FONT_STEPS = [16, 17, 18, 20, 22, 24];
-const THEMES = ['dark', 'light', 'sepia'];
+const READ_THEMES = ['light', 'sepia', 'dark'];
+const APP_THEMES = ['dark', 'light'];
 
-/* The provider is the only way money could ever enter: it sells coins, and coins
-   then open chapters and whole stories. The pack sheet below is its confirmation
-   surface, so the test provider adds no second dialog; a real provider would open
-   its checkout here instead. */
+/* The provider is the only way money could ever enter: it sells coins, and coins then
+   open chapters and whole stories. The top-up sheet is its confirmation surface, so the
+   test provider adds no second dialog; a real provider would open its checkout here. */
 const provider = new TestPaymentProvider({ confirm: async () => true });
 
 /* ---------------- data ---------------- */
@@ -68,27 +75,43 @@ const owned = (slug) => purchases.has(slug);
 const access = (slug) => ({ owned: owned(slug), unlocked: unlocks.list(slug) });
 const storyType = (s) => (TYPES.includes(s.type) ? s.type : 'story');
 const spot = (s) => esc(s.accent || '#c4583a');
+const slugUrl = (s) => encodeURIComponent(s.slug);
 const coinsText = (n) => `${n}\u00a0${i18n.tp('unit.coins', n)}`;
-/** The round light at the end of a pill, holding the action's glyph. */
-const orb = (name = 'arrow-out') => `<span class="orb" aria-hidden="true">${icon(name)}</span>`;
+const stripNum = (s) => String(s).replace(/^\d+\s*/, '');
 /** A story is finished when the reader turned its last page. */
-const isFinished = (s, prog) => Boolean(prog) && pageCount(s) > 0 && prog.page >= pageCount(s) - 1;
+const isFinished = (s, prog) => Boolean(s) && Boolean(prog) && pageCount(s) > 0 && prog.page >= pageCount(s) - 1;
+const coin = (cls = 'icon-s') => icon('coin', `${cls} coin`);
+const chev = () => icon('chevron', 'cell-chev');
 
-/* ---------------- chrome ---------------- */
+/** A price in coins: the figure and the coin, read out as words. */
+function priceHtml(n) {
+  return `<span class="price"><span aria-hidden="true">${n}</span>${coin()}<span class="sr-only">${esc(t('coins', { n }))}</span></span>`;
+}
+
+/* ---------------- theme, language ---------------- */
 
 function applyLang() {
   document.documentElement.lang = i18n.lang;
   document.title = 'Pagelark';
 }
 
-function setTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg || '#050506');
+function currentTheme() {
+  const th = document.documentElement.dataset.theme;
+  return READ_THEMES.includes(th) ? th : 'dark';
 }
 
-function currentTheme() {
-  return document.documentElement.dataset.theme || 'dark';
+/** The browser chrome takes the colour of what is under it: the page in the reader, the ground elsewhere. */
+function syncThemeColor() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = document.body.dataset.view;
+  const name = v === 'r' ? '--rd-bg' : document.body.classList.contains('is-grouped') ? '--grouped' : '--bg';
+  const c = cs.getPropertyValue(name).trim() || '#000';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', c);
+}
+
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  syncThemeColor();
 }
 
 function fontSize() {
@@ -96,243 +119,91 @@ function fontSize() {
   return FONT_STEPS.includes(f) ? f : 18;
 }
 
-function topbar(here = '') {
-  const link = (href, id, ic, label) =>
-    `<a class="top-link top-${id}${here === id ? ' is-here' : ''}" href="${href}"${here === id ? ' aria-current="page"' : ''}>${icon(ic)}<span class="top-label">${esc(label)}</span></a>`;
-  return `<header class="top">
-    <div class="top-in">
-      <a class="brand" href="#/" aria-label="Pagelark, ${esc(t('nav.home'))}">${icon('mark', 'brand-mark')}<span class="brand-word">Pagelark</span></a>
-      ${link('#/catalog', 'catalog', 'grid', t('nav.catalog'))}
-      <form class="top-search" role="search" data-search>
-        ${icon('search', 'icon-s')}
-        <label class="sr-only" for="top-q">${esc(t('nav.search'))}</label>
-        <input id="top-q" type="search" name="q" value="${esc(here === 'catalog' ? filters.q : '')}" placeholder="${esc(t('search.placeholder'))}" autocomplete="off" enterkeyhint="search" aria-controls="search-pop" aria-expanded="false">
-        <div class="search-pop" id="search-pop" hidden></div>
-      </form>
-      <a class="top-link top-search-btn" href="#/catalog?focus=1" aria-label="${esc(t('nav.search'))}">${icon('search')}</a>
-      ${link('#/library', 'library', 'ribbon', t('nav.library'))}
-      <div class="prefs-wrap">
-        <button class="top-lang" data-act="prefs" aria-haspopup="true" aria-expanded="false" aria-label="${esc(t('nav.prefs'))}">${icon('globe', 'icon-s')}<span>${esc(t('langshort.' + i18n.lang))}</span>${icon('chevron', 'icon-xs top-chev')}</button>
-      </div>
+function setLang(lang) {
+  prefs.set({ lang });
+  i18n.lang = lang;
+  applyLang();
+  renderTabbar();
+}
+
+/* ---------------- shell: tab bar, navigation bar, large titles ---------------- */
+
+const TABS = [
+  ['home', '#/', 'home', 'nav.home'],
+  ['search', '#/catalog', 'search', 'nav.search'],
+  ['library', '#/library', 'books', 'nav.libraryTab'],
+  ['profile', '#/profile', 'person', 'nav.profile'],
+];
+
+let currentTab = 'home';
+
+function renderTabbar() {
+  if (!tabbar) return;
+  const bal = wallet.balance();
+  tabbar.setAttribute('aria-label', t('nav.sections'));
+  tabbar.innerHTML = `<a class="side-brand" href="#/" aria-label="Pagelark, ${esc(t('nav.home'))}">${icon('mark')}<span>Pagelark</span></a>
+    ${TABS.map(([id, href, ic, key]) => `<a class="tab" data-tab="${id}" href="${href}">${icon(ic, 'ic-off')}${icon(ic + '-fill', 'ic-on')}<span>${esc(t(key))}</span></a>`).join('')}
+    <div class="side-bal">
+      <span class="side-bal-cap">${esc(t('wallet.balance'))}</span>
+      <span class="side-bal-fig"><span>${bal}</span>${coin('icon')}<span class="sr-only">${esc(i18n.tp('unit.coins', bal))}</span></span>
+      <button class="btn btn-secondary btn-sm" data-act="topup">${esc(t('wallet.topUp'))}</button>
+    </div>`;
+  markTab(currentTab);
+}
+
+function markTab(id) {
+  currentTab = id;
+  for (const a of tabbar?.querySelectorAll('.tab') || []) {
+    if (a.dataset.tab === id) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+}
+
+/**
+ * The navigation bar: a back button on pushed screens, a small centred title that
+ * appears once the large title (or the hero) has scrolled under it, actions on the right.
+ */
+function navBar({ title = '', back = '', right = '', over = false } = {}) {
+  return `<header class="nav${over ? ' nav-over' : ''}" data-nav>
+    <div class="nav-row">
+      <div class="nav-l">${back ? `<a class="navbtn" href="${back}" data-back aria-label="${esc(t('nav.back'))}">${icon('back')}</a>` : ''}</div>
+      <p class="nav-title" aria-hidden="true">${esc(title)}</p>
+      <div class="nav-r">${right}</div>
     </div>
   </header>`;
 }
 
-/* A quiet band of four facts about the site, then the mark and the test-mode tag. */
-function footer() {
-  const item = (ic, title, sub) =>
-    `<div class="fband-item">${icon(ic, 'icon-s')}<span><b>${esc(t(title))}</b><i>${esc(t(sub))}</i></span></div>`;
-  return `<footer class="foot"><div class="wrap">
-    <div class="fband">
-      ${item('pages', 'band.free', 'band.freeSub')}
-      ${item('coin', 'band.test', 'band.testSub')}
-      ${item('globe', 'band.langs', 'band.langsSub')}
-      ${item('moon', 'band.themes', 'band.themesSub')}
-    </div>
-    <div class="foot-in">
-      <span class="foot-brand">${icon('mark', 'icon-s')}Pagelark</span>
-      <p>${esc(t('home.foot'))}</p>
-    </div>
-  </div></footer>`;
+function largeTitle(title, { brand = false } = {}) {
+  return `<div class="lt"><h1 class="lt-h${brand ? ' lt-brand' : ''}">${brand ? icon('mark') : ''}<span>${esc(title)}</span></h1></div>`;
 }
 
-/* Language and theme popover, anchored under the top-bar button. */
-function togglePrefs(btn) {
-  const wrap = btn.closest('.prefs-wrap');
-  if (wrap.querySelector('.prefs-pop')) return closePrefs();
-  const theme = currentTheme();
-  wrap.insertAdjacentHTML('beforeend', `<div class="prefs-pop" role="dialog" aria-label="${esc(t('nav.prefs'))}">
-    <fieldset><legend>${esc(t('lang.label'))}</legend>
-      <div class="prefs-langs">${UI_LANGS.map((l) => `<label class="prefs-opt"><input type="radio" name="lang" value="${l}"${i18n.lang === l ? ' checked' : ''}><span lang="${l}">${esc(t('langname.' + l))}</span>${icon('check', 'icon-s prefs-tick')}</label>`).join('')}</div>
-    </fieldset>
-    <fieldset><legend>${esc(t('theme.label'))}</legend>
-      <div class="segmented">${THEMES.map((id) => `<label><input type="radio" name="theme" value="${id}"${theme === id ? ' checked' : ''}><span>${esc(t('theme.' + id))}</span></label>`).join('')}</div>
-    </fieldset>
-  </div>`);
-  btn.setAttribute('aria-expanded', 'true');
-  const pop = wrap.querySelector('.prefs-pop');
-  pop.querySelector('input:checked')?.focus();
-  pop.addEventListener('change', (e) => {
-    if (e.target.name === 'theme') { prefs.set({ theme: e.target.value }); setTheme(e.target.value); }
-    if (e.target.name === 'lang') {
-      prefs.set({ lang: e.target.value });
-      i18n.lang = e.target.value;
-      applyLang();
-      closePrefs();
-      route();
-    }
-  });
-}
-function closePrefs({ focus = false } = {}) {
-  const pop = document.querySelector('.prefs-pop');
-  if (!pop) return;
-  const btn = pop.parentElement.querySelector('[data-act=prefs]');
-  pop.remove();
-  btn?.setAttribute('aria-expanded', 'false');
-  if (focus) btn?.focus();
+function coinPill() {
+  const bal = wallet.balance();
+  return `<a class="coinpill" href="#/wallet" aria-label="${esc(t('wallet.balance'))}: ${esc(coinsText(bal))}">${coin()}<span aria-hidden="true">${bal}</span></a>`;
 }
 
-/* Reader settings: theme, text size, language. */
-function openReaderSettings() {
-  const theme = currentTheme();
-  const size = fontSize();
-  const swatch = (id) => `<label class="swatch swatch-${id}"><input type="radio" name="theme" value="${id}"${theme === id ? ' checked' : ''}><span class="swatch-face" aria-hidden="true">Аа</span><span>${esc(t('theme.' + id))}</span></label>`;
-  openSheet(
-    `<div class="sheet-head"><h2>${esc(t('reader.settings'))}</h2><button class="iconbtn" data-close aria-label="${esc(t('reader.close'))}">${icon('close')}</button></div>
-     <div class="sheet-body settings">
-       <fieldset><legend>${esc(t('theme.label'))}</legend><div class="swatches">${['light', 'sepia', 'dark'].map(swatch).join('')}</div></fieldset>
-       <fieldset><legend>${esc(t('reader.font'))}</legend>
-         <div class="stepper">
-           <button class="iconbtn" data-font="-1" aria-label="${esc(t('reader.smaller'))}">${icon('minus')}</button>
-           <span class="stepper-sample" style="font-size:${size}px">Аа</span>
-           <button class="iconbtn" data-font="1" aria-label="${esc(t('reader.larger'))}">${icon('plus')}</button>
-         </div>
-       </fieldset>
-       <fieldset><legend>${esc(t('lang.label'))}</legend>
-         <div class="segmented">${UI_LANGS.map((l) => `<label><input type="radio" name="lang" value="${l}"${i18n.lang === l ? ' checked' : ''}><span lang="${l}">${esc(t('langname.' + l))}</span></label>`).join('')}</div>
-       </fieldset>
-     </div>`,
-    {
-      label: t('reader.settings'),
-      onMount(d) {
-        d.addEventListener('change', (e) => {
-          if (e.target.name === 'theme') { prefs.set({ theme: e.target.value }); setTheme(e.target.value); }
-          if (e.target.name === 'lang') {
-            prefs.set({ lang: e.target.value });
-            i18n.lang = e.target.value;
-            applyLang();
-            d.close();
-            route();
-          }
-        });
-        d.addEventListener('click', (e) => {
-          const b = e.target.closest('[data-font]');
-          if (!b) return;
-          const i = FONT_STEPS.indexOf(fontSize());
-          const next = FONT_STEPS[Math.min(FONT_STEPS.length - 1, Math.max(0, i + Number(b.dataset.font)))];
-          prefs.set({ font: next });
-          document.documentElement.style.setProperty('--read-size', next + 'px');
-          d.querySelector('.stepper-sample').style.fontSize = next + 'px';
-        });
-      },
-    },
-  );
+/* The bar turns solid (and shows its small title) once the large title has gone under it. */
+let navEl = null;
+let navTrigger = null;
+function bindNav() {
+  navEl = app.querySelector('[data-nav]');
+  navTrigger = app.querySelector('.lt, .hero');
+  onScroll();
 }
-
-/* ---------------- the wallet ---------------- */
-
-/** The one place money enters: a pack of test coins. */
-/**
- * The test top-up, built like a payment screen: the amount large in dots, the packs as
- * one grouped list with a radio each, and one luminous button pinned at the foot.
- */
-async function openTopUp() {
-  const balance = wallet.balance();
-  const start = COIN_PACKS[Math.min(1, COIN_PACKS.length - 1)];
-  const amount = (n) => `<span class="dfig">${dotNumHtml(n, { cls: 'topup-dn', text: coinsText(n) })}<span class="dfig-unit" aria-hidden="true">${icon('coin', 'icon-s')}${esc(i18n.tp('unit.coins', n))}</span></span>`;
-  const goLabel = (n) => `${esc(t('wallet.topUpBy'))} ${priceHtml(t, n)}${orb('plus')}`;
-  const picked = await openSheet(
-    `<div class="sheet-head topup-head"><button class="iconbtn sheet-back" data-close aria-label="${esc(t('reader.close'))}">${icon('back')}</button><h2>${esc(t('wallet.topUpTitle'))}</h2></div>
-     <div class="sheet-body topup">
-       <div class="topup-amount">
-         <span class="dotfield" aria-hidden="true"></span>
-         <p class="topup-figure" aria-live="polite">${amount(start)}</p>
-         <span class="testtag">${esc(t('app.testMode'))}</span>
-       </div>
-       <p class="topup-text">${esc(t('wallet.topUpBody'))}</p>
-       <div class="packs group" role="radiogroup" aria-label="${esc(t('wallet.topUpTitle'))}">
-         ${COIN_PACKS.map((n) => `<label class="pack">
-           <span class="pack-icon" aria-hidden="true">${icon('coin', 'icon-s')}</span>
-           <span class="pack-text"><b>${esc(coinsText(n))}</b><i>${esc(t('wallet.after', { n: balance + n }))}</i></span>
-           <input type="radio" name="pack" value="${n}"${n === start ? ' checked' : ''}><span class="radio" aria-hidden="true"></span>
-         </label>`).join('')}
-       </div>
-       <div class="topup-go">
-         <button class="btn btn-lumen btn-orb" data-act="topup-go" data-close="${start}" autofocus>${goLabel(start)}</button>
-       </div>
-     </div>`,
-    {
-      label: t('wallet.topUpTitle'),
-      cls: 'vault on-vault sheet-money',
-      onMount(d) {
-        const go = d.querySelector('[data-act=topup-go]');
-        const fig = d.querySelector('.topup-figure');
-        d.querySelector('.packs').addEventListener('change', (e) => {
-          const n = Number(e.target.value);
-          go.dataset.close = String(n);
-          go.innerHTML = goLabel(n);
-          fig.innerHTML = amount(n);
-        });
-      },
-    },
-  );
-  const n = Number(picked);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  const r = await buyCoins({ provider, wallet, coins: n, title: t('wallet.topUpTitle') });
-  if (r.status === 'paid') toast(t('wallet.topUpDone'));
-  else if (r.status === 'failed') toast(t('buy.failed'));
-  return r;
+function onScroll() {
+  if (!navEl || !navEl.isConnected) return;
+  const navBottom = navEl.getBoundingClientRect().bottom;
+  const stuck = navTrigger ? navTrigger.getBoundingClientRect().bottom <= navBottom + 2 : window.scrollY > 2;
+  navEl.classList.toggle('is-stuck', stuck);
 }
-
-/**
- * The purse: the balance large in dots over a little light, the one luminous button
- * to top up (pinned to the foot of the screen on a phone), and every coin that moved
- * as one grouped list.
- */
-function walletCard() {
-  const balance = wallet.balance();
-  const log = wallet.history();
-  const rowIcon = (e) => e.kind === 'topup' ? icon('plus', 'icon-s')
-    : e.kindOf === 'chapter' ? `<span class="wal-ch">${esc(String(e.chapterNumber ?? 1))}</span>`
-    : icon('pages', 'icon-s');
-  return `<section class="wal" aria-labelledby="wal-h">
-    <div class="wal-card">
-      <span class="dotfield" aria-hidden="true"></span>
-      <h2 class="wal-h" id="wal-h">${esc(t('wallet.balance'))}</h2>
-      <p class="wal-fig"><span class="dfig">${dotNumHtml(balance, { cls: 'wal-num', text: coinsText(balance) })}<span class="dfig-unit" aria-hidden="true">${icon('coin', 'icon-s')}${esc(i18n.tp('unit.coins', balance))}</span></span></p>
-      <span class="testtag">${esc(t('app.testMode'))}</span>
-      <p class="wal-note">${esc(t('wallet.note'))}</p>
-    </div>
-    <div class="wal-act">
-      <button class="btn btn-lumen btn-orb" data-act="topup">${esc(t('wallet.topUp'))}${orb('plus')}</button>
-    </div>
-    <h2 class="shelf-h">${esc(t('wallet.history'))}</h2>
-    ${log.length
-      ? `<ul class="wal-log group">${log.map((e) => {
-          const what = e.kind === 'topup' ? t('wallet.kind.topup')
-            : e.kindOf === 'chapter' ? t('wallet.kind.chapter', { n: e.chapterNumber ?? 1 })
-            : t('wallet.kind.story');
-          const name = e.kind === 'topup' ? '' : String(e.title || e.slug || '');
-          return `<li class="wal-row">
-            <span class="wal-icon${e.delta > 0 ? ' is-plus' : ''}" aria-hidden="true">${rowIcon(e)}</span>
-            <span class="wal-row-text"><b>${esc(name || what)}</b><i>${esc(name ? `${what} · ${i18n.date(e.at)}` : i18n.date(e.at))}</i></span>
-            <span class="wal-delta${e.delta > 0 ? ' is-plus' : ''}">${e.delta > 0 ? '+' : '−'}${Math.abs(e.delta)}${icon('coin', 'icon-xs')}</span>
-          </li>`;
-        }).join('')}</ul>`
-      : `<p class="wal-empty">${esc(t('wallet.historyEmpty'))}</p>`}
-    ${balance || log.length ? `<p class="reset-row"><button class="textlink" data-act="reset-wallet">${esc(t('wallet.reset'))}</button></p>` : ''}
-  </section>`;
-}
+let scrollTick = false;
+window.addEventListener('scroll', () => {
+  if (scrollTick) return;
+  scrollTick = true;
+  requestAnimationFrame(() => { scrollTick = false; onScroll(); });
+}, { passive: true });
 
 /* ---------------- cards ---------------- */
-
-/** The gauge under a cover: how much of this story is free, as dots. Its word sits in the meta line. */
-function cardGauge(s) {
-  const total = pageCount(s);
-  const own = owned(s.slug);
-  const free = isPaidStory(s) ? freePages(s) : total;
-  return meterHtml({ total, filled: own ? total : free, locked: own ? 0 : total - free, max: 12 });
-}
-
-/** The word that says what the card's dots count: «4 бесплатно», «Бесплатно» or «Куплено». */
-function freeWord(s) {
-  const own = owned(s.slug);
-  const paid = isPaidStory(s);
-  return {
-    short: own ? t('catalog.owned') : paid ? t('card.free', { n: freePages(s) }) : t('card.allFree'),
-    full: own ? t('catalog.owned') : paid ? t('story.freeLine', { n: freePages(s) }) : t('card.allFree'),
-  };
-}
 
 function coverHtml(s, cls = 'cover', lazy = true) {
   return s.cover
@@ -340,350 +211,250 @@ function coverHtml(s, cls = 'cover', lazy = true) {
     : blankCoverHtml(s, cls);
 }
 
-/**
- * A cover in its own light: the art floating over a soft glow taken from itself
- * (the blurred picture, or the story's spot colour when it has none). The one lit
- * object on a screen — the home spot, the debut shelf, the story page.
- */
-function litHtml(s, { cls = '', href = '', inner = '' } = {}) {
-  const tag = href ? 'a' : 'div';
-  const attrs = href ? ` href="${href}" tabindex="-1" aria-hidden="true"` : '';
-  return `<${tag} class="lit${cls ? ' ' + cls : ''}"${attrs} style="--spot:${spot(s)}">
-    <span class="lit-glow" aria-hidden="true">${s.cover ? `<img src="${esc(media(s.cover))}" alt="" decoding="async">` : ''}</span>
-    <span class="lit-card">${coverHtml(s, 'cover', false)}${inner}</span>
-  </${tag}>`;
+/** The line that says how much of a story is free: chapters for a serial, pages otherwise. */
+function freeLine(s) {
+  if (owned(s.slug)) return t('catalog.owned');
+  if (!isPaidStory(s)) return t('card.allFree');
+  const chs = s.chapterCount ?? chapterCount(s);
+  if (chs > 1) return s.freeChapters ? i18n.tp('card.freeCh', s.freeChapters) : '';
+  return freePages(s) ? i18n.tp('story.freeLine', freePages(s)) : '';
 }
 
-/**
- * Three figures, value over a small label: chapters (for a serial) or the free pages
- * (for a story without chapters), the length, and the price — or, when there is
- * nothing to pay, a word for the access the reader has.
- */
-function trioHtml(s, { own = owned(s.slug), cls = '' } = {}) {
-  const chs = chapterCount(s);
-  const paid = isPaidStory(s);
-  const items = [];
-  if (chs > 1) items.push({ v: String(chs), label: i18n.tp('card.chapters', chs).replace(/^\d+\s*/, '') });
-  items.push({ v: String(pageCount(s)), label: i18n.tp('unit.pages', pageCount(s)) });
-  if (paid && !own) {
-    if (chs <= 1) items.push({ v: String(freePages(s)), label: t('stat.free') });
-    items.push({ v: `${s.price}${icon('coin', 'icon-s')}`, label: t('unit.price'), sr: priceText(t, s.price) });
-  } else {
-    items.push({ v: esc(own ? t('catalog.owned') : t('card.allFree')), label: t('stat.access'), word: true });
-  }
-  return `<dl class="trio${cls ? ' ' + cls : ''}">${items.slice(0, 3).map((x) => `<div class="trio-i"><dt>${esc(x.label)}</dt><dd${x.word ? ' class="is-word"' : ''}>${x.sr ? `<span aria-hidden="true">${x.v}</span><span class="sr-only">${esc(x.sr)}</span>` : x.v}</dd></div>`).join('')}</dl>`;
+/** The small badge on a cover: bought, all free, how much is free, or the lock and the price. */
+function badgeHtml(s) {
+  if (owned(s.slug)) return `<span class="badge badge-own">${icon('check', 'icon-xs')}${esc(t('catalog.owned'))}</span>`;
+  if (!isPaidStory(s)) return `<span class="badge badge-free">${esc(t('card.allFree'))}</span>`;
+  const chs = s.chapterCount ?? chapterCount(s);
+  const free = chs > 1 ? s.freeChapters || 0 : freePages(s);
+  if (free) return `<span class="badge badge-part">${esc(t(chs > 1 ? 'card.badgeCh' : 'card.badgePg', { n: free }))}</span>`;
+  return `<span class="badge badge-lock">${icon('lock', 'icon-xs lockic')}<span aria-hidden="true">${s.price}</span><span class="sr-only">${esc(t('coins', { n: s.price }))}</span></span>`;
 }
 
-/**
- * A cover card: the cover, the title leading, the dot gauge as the signature, and
- * one meta line — the gauge's word, then the genre (or `meta`, e.g. a date). The
- * story's language is named only when it is not the interface's. Everything else
- * (status, updates, page counts) lives on the story page.
- */
-function cardHtml(s, { meta = '', size = '' } = {}) {
+/** One meta line under a card: the genre, the story's language when it is not the interface's, the price. */
+function cardMeta(s) {
+  const bits = [esc(t('genre.' + s.genre))];
+  if (s.lang !== i18n.lang) bits.push(esc(t('langshort.' + s.lang)));
+  const text = `<span class="meta-txt">${bits.join(' · ')}</span>`;
+  if (!isPaidStory(s) || owned(s.slug)) return text;
+  return `${text}<span class="meta-price"><span aria-hidden="true">·</span>${icon('lock', 'icon-xs')}<span aria-hidden="true">${s.price}</span><span class="sr-only">${esc(t('coins', { n: s.price }))}</span></span>`;
+}
+
+/** A cover card: the cover with its badge, the title (two lines at most), one meta line. */
+function cardHtml(s) {
   const prog = progress.get(s.slug);
   const total = pageCount(s);
   const bar = prog && total ? `<span class="cbar" aria-hidden="true"><span style="width:${Math.round(((prog.page + 1) / total) * 100)}%"></span></span>` : '';
-  const done = completionOf(s) === 'complete'
-    ? `<span class="cchip cchip-done">${icon('seal', 'icon-xs')}${esc(t('status.complete'))}</span>` : '';
-  const word = freeWord(s);
-  const rest = meta || `${esc(t('genre.' + s.genre))}${s.lang !== i18n.lang ? `<span class="dot" aria-hidden="true"></span>${esc(t('langshort.' + s.lang))}` : ''}`;
-  return `<li class="card${size ? ' card-' + size : ''}" style="--spot:${spot(s)}">
-    <a class="card-link" href="#/s/${encodeURIComponent(s.slug)}">
-      <span class="card-cover">${coverHtml(s)}
-        <span class="cbadge">${esc(t('type.' + storyType(s)))}</span>${done}${bar}
-      </span>
+  const done = completionOf(s) === 'complete' ? `<span class="sr-only cchip-done"> · ${esc(t('status.complete'))}</span>` : '';
+  return `<li class="card" style="--spot:${spot(s)}">
+    <a class="card-link" href="#/s/${slugUrl(s)}">
+      <span class="cv">${coverHtml(s)}${badgeHtml(s)}${bar}</span>
       <span class="card-title" lang="${esc(s.lang)}">${esc(s.title)}</span>
-      <span class="card-gauge">${cardGauge(s)}</span>
-      <span class="card-meta"><span class="card-free${owned(s.slug) ? ' is-owned' : ''}" aria-hidden="true">${esc(word.short)}</span><span class="sr-only">${esc(word.full)}</span><span class="dot" aria-hidden="true"></span><span class="card-rest">${rest}</span></span>
+      <span class="card-meta">${cardMeta(s)}${done}</span>
     </a>
   </li>`;
 }
 
-/* ---------------- home ---------------- */
-
-/**
- * Continue reading, given the weight a serial reader needs: which chapter, how
- * far in, and the way straight back to the page they stopped on.
- */
-function contItem(s) {
-  const prog = progress.get(s.slug);
-  const acc = access(s.slug);
-  const total = pageCount(s);
-  const page = (prog?.page ?? 0) + 1;
-  const read = Math.min(page, total);
-  // Which chapter this reader stopped in is theirs to know: the reader wrote it down.
-  const chapters = chapterCount(s) > 1 && prog?.chapter && prog?.chapters > 1;
-  return `<li class="cont-item" style="--spot:${spot(s)}">
-    <a class="cont-cover" href="#/s/${encodeURIComponent(s.slug)}" tabindex="-1" aria-hidden="true">${coverHtml(s, 'cover', false)}</a>
-    <div class="cont-text">
-      <h3 class="cont-title"><a href="#/s/${encodeURIComponent(s.slug)}" lang="${esc(s.lang)}">${esc(s.title)}</a></h3>
-      <p class="cont-where">${chapters ? `<b>${esc(t('chapter.of', { n: prog.chapter, total: prog.chapters }))}</b><span class="dot" aria-hidden="true"></span>` : ''}${esc(t('card.at', { n: page, total }))}</p>
-      <span class="cont-bar">${meterHtml({ total: Math.max(1, total), filled: read, locked: acc.owned ? 0 : paidPages(s), max: 16 })}</span>
-    </div>
-    <a class="btn btn-accent btn-sm cont-go" href="#/r/${encodeURIComponent(s.slug)}/${(prog?.page ?? 0) + 1}">${esc(t('story.continue', { n: page }))}${arrow()}</a>
-  </li>`;
+function rowSection(id, title, items, { more = '', note = '', lg = false } = {}) {
+  return `<section class="sec row row-${id}" aria-labelledby="h-${id}">
+    <div class="sec-h"><h2 id="h-${id}">${esc(title)}</h2>${more ? `<a class="more" href="${more}">${esc(t('home.seeAll'))}${icon('chevron')}</a>` : ''}</div>
+    ${note ? `<p class="sec-note">${esc(note)}</p>` : ''}
+    <ul class="hs${lg ? ' hs-lg' : ''}">${items.map((s) => cardHtml(s)).join('')}</ul>
+  </section>`;
 }
 
-/**
- * The one moment of emphasis on the home page: a story given room — its cover large,
- * its title in the reading face, two lines about it, how much is free (or how far
- * this reader got), and the way in. A calm card, not a pale one: nothing is paid here.
- */
-function spotHtml(s, kind) {
+/* ---------------- home ---------------- */
+
+/** The big covers at the top: what the admin marked Popular, topped up from the shelf. */
+function featuredOf(entries) {
+  const out = sortCatalog(entries.filter((e) => e.featured), 'shelf').slice(0, 6);
+  const want = Math.min(3, entries.length);
+  for (const s of sortCatalog(entries, 'shelf')) {
+    if (out.length >= want) break;
+    if (!out.includes(s)) out.push(s);
+  }
+  return out;
+}
+
+function slideHtml(s, i, n) {
   const prog = progress.get(s.slug);
   const acc = access(s.slug);
-  const own = acc.owned;
-  const paid = isPaidStory(s);
   const total = pageCount(s);
   const resumeAt = prog ? clampReadable(s, prog.page, acc) : 0;
   const canResume = prog && prog.page > 0 && resumeAt > 0 && resumeAt < total;
-  const href = `#/s/${encodeURIComponent(s.slug)}`;
+  const meta = [t('type.' + storyType(s)), t('genre.' + s.genre)];
+  const free = freeLine(s);
+  if (free && isPaidStory(s) && !owned(s.slug)) meta.push(free);
+  const tag = owned(s.slug) ? `${icon('check', 'icon-xs')}${esc(t('catalog.owned'))}`
+    : !isPaidStory(s) ? esc(t('card.allFree'))
+    : `${icon('lock', 'icon-xs lockic')}<span aria-hidden="true">${s.price}</span><span class="sr-only">${esc(t('coins', { n: s.price }))}</span>`;
   const blurb = String(s.description || '').trim();
-  const chs = chapterCount(s);
-  const reading = kind === 'continue' && prog;
-  const read = reading ? Math.min((prog.page ?? 0) + 1, total) : 0;
-  const chapterWhere = reading && chs > 1 && prog.chapter && prog.chapters > 1;
-  const meta = [t('genre.' + s.genre)];
-  if (s.lang !== i18n.lang) meta.push(t('langshort.' + s.lang));
-  const legendLeft = reading
-    ? `${chapterWhere ? `${esc(t('chapter.of', { n: prog.chapter, total: prog.chapters }))} · ` : ''}${esc(t('card.at', { n: read, total }))}`
-    : esc(own ? t('catalog.owned') : paid ? t('card.free', { n: freePages(s) }) : t('card.allFree'));
-  return `<div class="spot litstage" style="--spot:${spot(s)}">
-    <span class="dotfield" aria-hidden="true"></span>
-    ${litHtml(s, { cls: 'spot-cover', href })}
-    <div class="spot-head">
-      <h3 class="spot-title"><a href="${href}" lang="${esc(s.lang)}">${esc(s.title)}</a></h3>
-      ${s.author ? `<p class="spot-author">${esc(s.author)}</p>` : ''}
-      <p class="spot-meta">${meta.map((x) => `<span>${esc(x)}</span>`).join('<span class="dot" aria-hidden="true"></span>')}</p>
+  return `<li class="slide" style="--spot:${spot(s)}" aria-roledescription="slide" aria-label="${esc(t('home.slide', { n: i + 1, total: n }))}">
+    <a class="slide-link" href="#/s/${slugUrl(s)}">
+      ${s.cover ? `<span class="slide-bg" aria-hidden="true"><img src="${esc(media(s.cover))}" alt="" loading="lazy" decoding="async"></span>` : ''}
+      <span class="slide-art">${coverHtml(s, 'cover', i > 0)}</span>
+      <span class="slide-scrim" aria-hidden="true"></span>
+      <span class="slide-body">
+        <span class="slide-title" lang="${esc(s.lang)}">${esc(s.title)}</span>
+        <span class="slide-meta">${esc(meta.join(' · '))}</span>
+        ${blurb ? `<span class="slide-desc" lang="${esc(s.lang)}">${esc(excerpt(blurb, 200))}</span>` : ''}
+      </span>
+    </a>
+    <div class="slide-act">
+      <a class="slide-go" href="#/r/${slugUrl(s)}/${canResume ? resumeAt + 1 : 1}">${icon('play')}${esc(canResume ? t('story.continue', { n: resumeAt + 1 }) : t('story.read'))}</a>
+      <span class="slide-tag">${tag}</span>
     </div>
-    ${trioHtml(s, { own, cls: 'spot-trio' })}
-    <div class="spot-body">
-      ${blurb ? `<p class="spot-desc" lang="${esc(s.lang)}">${esc(excerpt(blurb, 220))}</p>` : ''}
-      <div class="gauge spot-gauge">
-        ${reading
-          ? meterHtml({ total: Math.max(1, total), filled: read, locked: own ? 0 : paidPages(s), max: 18, cls: 'meter-lg' })
-          : meterHtml({ total, filled: own || !paid ? total : freePages(s), locked: own || !paid ? 0 : paidPages(s), max: 18, cls: 'meter-lg' })}
-        <p class="gauge-legend">
-          <span><b>${legendLeft}</b></span>
-          ${paid && !own ? `<span class="gauge-locked">${esc(t('story.paidShort', { n: paidPages(s) }))}</span>` : ''}
-        </p>
-      </div>
-      <div class="spot-act">
-        ${reading
-          ? `<a class="btn btn-accent btn-orb" href="#/r/${encodeURIComponent(s.slug)}/${read}">${esc(t('story.continue', { n: read }))}${orb()}</a>`
-          : `<a class="btn btn-accent btn-orb" href="#/r/${encodeURIComponent(s.slug)}/${canResume ? resumeAt + 1 : 1}">${esc(canResume ? t('story.continue', { n: resumeAt + 1 }) : t('story.read'))}${orb()}</a>`}
-        <a class="btn btn-quiet" href="${href}">${esc(t('story.tabAbout'))}</a>
-      </div>
-    </div>
-  </div>`;
+  </li>`;
 }
 
-const rowTitle = (row) => (row.id === 'collection' ? row.collection.title : t('home.' + row.id));
-
-function rowHead(id, title, { note = '', more = '', arrows = true, lang = '' } = {}) {
-  return `<div class="row-head wrap">
-      <div class="row-heading">
-        <h2 id="${id}"${lang === null ? '' : ` lang="${esc(lang || i18n.lang)}"`}>${esc(title)}</h2>
-        ${note ? `<p class="row-note">${esc(note)}</p>` : ''}
-      </div>
-      <div class="row-tools">
-        ${more ? `<a class="row-more" href="${more}">${esc(t('home.seeAll'))}${arrow()}</a>` : ''}
-        ${arrows ? `<button class="row-arrow" data-scroll="-1" aria-label="${esc(t('home.scrollPrev'))}" tabindex="-1">${icon('back', 'icon-s')}</button>
-        <button class="row-arrow" data-scroll="1" aria-label="${esc(t('home.scrollNext'))}" tabindex="-1">${icon('next', 'icon-s')}</button>` : ''}
-      </div>
-    </div>`;
-}
-
-/** The section that holds the spot when it is the reader's own: the story, then the others in progress. */
-function continueHtml(spotted) {
-  return `<section class="row row-continue row-spot" aria-labelledby="row-continue">
-    ${rowHead('row-continue', t('home.continue'), { arrows: false })}
-    <div class="wrap">${spotHtml(spotted.story, 'continue')}</div>
-    ${spotted.others.length ? `<ul class="cont-list wrap">${spotted.others.map(contItem).join('')}</ul>` : ''}
+function carouselHtml(list) {
+  if (!list.length) return '';
+  return `<section class="carousel" aria-roledescription="carousel" aria-label="${esc(t('home.featured'))}">
+    <ul class="slides">${list.map((s, i) => slideHtml(s, i, list.length)).join('')}</ul>
+    ${list.length > 1 ? `<div class="dots">${list.map((_, i) => `<button class="dot-btn" data-slide="${i}" aria-label="${esc(t('home.slide', { n: i + 1, total: list.length }))}"${i === 0 ? ' aria-current="true"' : ''}></button>`).join('')}</div>` : ''}
   </section>`;
 }
 
-function rowHtml(row, spotted) {
-  const note = row.id === 'collection' ? String(row.collection.note || '') : '';
-  const more = { new: '#/catalog?sort=new', updated: '#/catalog?sort=updated' }[row.id];
-  const items = row.items.map((s) => {
-    if (row.id === 'updated') return cardHtml(s, { meta: `<span aria-hidden="true">${esc(i18n.date(s.updatedAt))}</span><span class="sr-only">${esc(t('card.updated', { date: i18n.date(s.updatedAt) }))}</span>` });
-    return cardHtml(s, { size: row.id === 'popular' || row.id === 'collection' ? 'lg' : '' });
-  }).join('');
-  const id = `row-${row.id}${row.collection ? '-' + row.collection.id : ''}`;
-  return `<section class="row row-${row.id}${row.withSpot ? ' row-spot' : ''}" aria-labelledby="${id}">
-    ${rowHead(id, rowTitle(row), { note, more, arrows: items.length > 0, lang: row.id === 'collection' ? null : '' })}
-    ${row.withSpot ? `<div class="wrap">${spotHtml(spotted.story, spotted.kind)}</div>` : ''}
-    ${items ? `<ul class="strip">${items}</ul>` : ''}
-  </section>`;
+function bindCarousel() {
+  const track = app.querySelector('.slides');
+  const dots = [...app.querySelectorAll('.dot-btn')];
+  if (!track || dots.length < 2) return;
+  const slides = [...track.children];
+  const step = () => slides[1].offsetLeft - slides[0].offsetLeft || 1;
+  const update = () => {
+    let i = Math.round(track.scrollLeft / step());
+    if (track.scrollLeft + track.clientWidth >= track.scrollWidth - 4) i = slides.length - 1;
+    i = Math.max(0, Math.min(slides.length - 1, i));
+    dots.forEach((d, k) => (k === i ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
+  };
+  let tick = false;
+  track.addEventListener('scroll', () => {
+    if (tick) return;
+    tick = true;
+    requestAnimationFrame(() => { tick = false; update(); });
+  }, { passive: true });
+  dots.forEach((d) => d.addEventListener('click', () => {
+    track.scrollTo({ left: Number(d.dataset.slide) * step(), behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }));
 }
 
-/** Genres as a compact way into the catalog: name, count and a small fan of covers. */
-function genresHtml(genres, total) {
-  // Tiles of one story each are a list, not a way in: they wait until a genre holds two.
-  if (genres.length < 2 || !genres.some((g) => g.count > 1)) return '';
-  const tile = (g) => `<li><a class="gtile" href="#/catalog?genre=${g.genre}">
-      <span class="gtile-text"><b>${esc(t('genre.' + g.genre))}</b><span>${esc(i18n.tp('catalog.count', g.count))}</span></span>
-      <span class="gtile-fan" aria-hidden="true">${g.items.map((s) => `<span class="gtile-cover" style="--spot:${spot(s)}">${coverHtml(s, 'cover')}</span>`).join('')}</span>
-    </a></li>`;
-  return `<section class="row row-genres" aria-labelledby="row-genres">
-    ${rowHead('row-genres', t('home.genres'), { arrows: false })}
-    <ul class="gtiles wrap">
-      ${genres.map(tile).join('')}
-      <li><a class="gtile gtile-all" href="#/catalog">
-        <span class="gtile-text"><b>${esc(t('home.allStories'))}</b><span>${esc(i18n.tp('catalog.count', total))}</span></span>
-        ${arrow()}
-      </a></li>
+/** A "continue reading" card: which chapter, how far in, and the way straight back. */
+function contHtml(s, p) {
+  const total = Math.max(1, pageCount(s));
+  const page = Math.min(p.page + 1, total);
+  const where = `${p.chapter && p.chapters > 1 ? t('chapter.of', { n: p.chapter, total: p.chapters }) + ' · ' : ''}${t('card.at', { n: page, total })}`;
+  return `<li style="--spot:${spot(s)}"><a class="cont" href="#/r/${slugUrl(s)}/${page}">
+    <span class="cv">${coverHtml(s)}</span>
+    <span class="cont-text">
+      <span class="cont-title" lang="${esc(s.lang)}">${esc(s.title)}</span>
+      <span class="cont-where">${esc(where)}</span>
+      <span class="pbar" aria-hidden="true"><span style="width:${Math.round((page / total) * 100)}%"></span></span>
+    </span>
+    <span class="cont-play" aria-hidden="true">${icon('play')}</span>
+    <span class="sr-only">${esc(t('story.continue', { n: page }))}</span>
+  </a></li>`;
+}
+
+/** Rich rows for a shelf of two or three stories, where cover strips would look empty. */
+function storyRow(s) {
+  const blurb = String(s.description || '').trim();
+  const chs = s.chapterCount ?? chapterCount(s);
+  const tags = owned(s.slug)
+    ? `<span class="mini is-tint">${icon('check', 'icon-xs')}${esc(t('catalog.owned'))}</span>`
+    : `<span class="mini is-tint">${esc(freeLine(s) || t('card.allFree'))}</span>${isPaidStory(s) ? `<span class="mini">${icon('lock', 'icon-xs')}${priceHtml(s.price)}</span>` : ''}`;
+  return `<li style="--spot:${spot(s)}"><a class="srow" href="#/s/${slugUrl(s)}">
+    <span class="cv">${coverHtml(s)}</span>
+    <span class="srow-main">
+      <span class="srow-title" lang="${esc(s.lang)}">${esc(s.title)}</span>
+      <span class="srow-meta">${esc([t('type.' + storyType(s)), t('genre.' + s.genre), chs > 1 ? i18n.tp('card.chapters', chs) : t('pages', { n: pageCount(s) })].join(' · '))}</span>
+      ${blurb ? `<span class="srow-desc" lang="${esc(s.lang)}">${esc(excerpt(blurb, 160))}</span>` : ''}
+      <span class="srow-tags">${tags}</span>
+    </span>
+  </a></li>`;
+}
+
+function howItWorks() {
+  const row = (ic, title, sub) => `<li class="cell"><span class="cell-ic is-tint">${icon(ic)}</span><span class="cell-main"><span class="cell-title">${esc(t(title))}</span><span class="cell-sub">${esc(t(sub))}</span></span></li>`;
+  return `<section class="sec how" aria-labelledby="h-how">
+    <div class="sec-h"><h2 id="h-how">${esc(t('home.how'))}</h2></div>
+    <ul class="group has-icons">
+      ${row('book', 'band.free', 'band.freeSub')}
+      ${row('coin', 'band.test', 'band.testSub')}
+      ${row('globe', 'band.langs', 'band.langsSub')}
+      ${row('moon', 'band.themes', 'band.themesSub')}
     </ul>
   </section>`;
 }
 
-/**
- * A shelf with one, two or three stories on it. A strip of one card looks like a
- * mistake, so the few stories there are get shown whole: cover, blurb, how much is
- * free, and the way in.
- */
-function debutItem(s) {
-  const prog = progress.get(s.slug);
-  const acc = access(s.slug);
-  const own = acc.owned;
-  const paid = isPaidStory(s);
-  const total = pageCount(s);
-  const resumeAt = prog ? clampReadable(s, prog.page, acc) : 0;
-  const canResume = prog && prog.page > 0 && resumeAt > 0 && resumeAt < total;
-  const href = `#/s/${encodeURIComponent(s.slug)}`;
-  const blurb = String(s.description || '').trim();
-  const chs = chapterCount(s);
-  return `<li class="debut-item litstage" style="--spot:${spot(s)}">
-    <span class="dotfield" aria-hidden="true"></span>
-    ${litHtml(s, { cls: 'debut-cover', href, inner: `<span class="cbadge">${esc(t('type.' + storyType(s)))}</span>` })}
-    <div class="debut-head">
-      <h3 class="debut-title"><a href="${href}" lang="${esc(s.lang)}">${esc(s.title)}</a></h3>
-      ${s.author ? `<p class="debut-author">${esc(s.author)}</p>` : ''}
-      <p class="debut-tags"><span class="pilltag">${esc(t('genre.' + s.genre))}</span><span class="pilltag">${esc(t('status.' + completionOf(s)))}</span></p>
-    </div>
-    ${trioHtml(s, { own, cls: 'debut-trio' })}
-    <div class="debut-body">
-      ${blurb ? `<p class="debut-desc" lang="${esc(s.lang)}">${esc(excerpt(blurb, 180))}</p>` : ''}
-      <div class="gauge debut-gauge">
-        ${meterHtml({ total, filled: own ? total : paid ? freePages(s) : total, locked: own || !paid ? 0 : paidPages(s), cls: 'meter-lg' })}
-        <p class="gauge-legend">
-          <span><b>${esc(own ? t('catalog.owned') : paid ? t('card.free', { n: freePages(s) }) : t('card.allFree'))}</b></span>
-          ${paid && !own ? `<span class="gauge-locked">${esc(t('story.paidShort', { n: paidPages(s) }))}</span>` : ''}
-        </p>
-      </div>
-    </div>
-    <div class="debut-act">
-      <a class="btn btn-accent btn-orb" href="#/r/${encodeURIComponent(s.slug)}/${canResume ? resumeAt + 1 : 1}">${esc(canResume ? t('story.continue', { n: resumeAt + 1 }) : t('story.read'))}${orb()}</a>
-      <a class="btn btn-quiet" href="${href}">${esc(t('story.tabAbout'))}</a>
-    </div>
-  </li>`;
-}
-
-function debutShelf(entries) {
-  return `<section class="debut wrap" aria-labelledby="debut-h">
-    <h2 class="debut-h" id="debut-h">${esc(t('home.shelf'))}</h2>
-    <ul class="debut-list">${sortCatalog(entries, 'shelf').map(debutItem).join('')}</ul>
-  </section>`;
-}
-
-function emptyShelf() {
-  return `<section class="shelf-empty wrap" aria-labelledby="empty-title">
-    <span class="dotfield" aria-hidden="true"></span>
-    <svg class="shelf-art" viewBox="0 0 320 150" aria-hidden="true">
-      <g fill="none" stroke="currentColor" stroke-linecap="round">
-        <path d="M20 118h280" stroke-width="3"/>
-        <path d="M40 118v16M280 118v16" stroke-width="3"/>
-        <rect x="62" y="44" width="34" height="74" rx="3" stroke-width="2" stroke-dasharray="5 6"/>
-        <rect x="104" y="58" width="30" height="60" rx="3" stroke-width="2" stroke-dasharray="5 6"/>
-        <rect x="142" y="36" width="36" height="82" rx="3" stroke-width="2" stroke-dasharray="5 6"/>
-      </g>
-      <svg class="shelf-lark" x="206" y="52" width="66" height="66" viewBox="0 0 32 32"><use href="assets/icons.svg#mark"/></svg>
-    </svg>
-    <h1 id="empty-title"><span class="lead-a">${esc(t('home.emptyTitle'))}</span></h1>
+function welcomeHtml() {
+  return `<section class="welcome shelf-empty" aria-labelledby="empty-title">
+    <div class="welcome-art" aria-hidden="true"><span></span><span></span><span>${icon('mark')}</span></div>
+    <h2 id="empty-title">${esc(t('home.emptyTitle'))}</h2>
     <p>${esc(t('home.emptyBody'))}</p>
   </section>`;
 }
 
 async function viewHome() {
   const cat = await loadCatalog();
-  const bySlug = new Map(cat.stories.map((s) => [s.slug, s]));
-  const reading = progress.all().filter((p) => (p.page > 0 || owned(p.slug)) && !isFinished(bySlug.get(p.slug), p));
-  const few = cat.stories.length <= 3;
-  const home = few ? null : homeLayout(cat.stories, { reading, collections: cat.collections || [] });
-  app.innerHTML = `${topbar('home')}
-  <main class="home">
-    ${cat.stories.length
-      ? `<div class="masthead wrap"><span class="dotfield" aria-hidden="true"></span><h1><span class="lead-a">${esc(t('home.leadA'))}</span><span class="lead-b">${esc(t('home.leadB'))}</span></h1></div>${
-          few ? debutShelf(cat.stories)
-          : `${home.spot.kind === 'continue' || home.spot.kind === 'shelf' ? (home.spot.kind === 'continue' ? continueHtml(home.spot) : `<section class="row row-spot" aria-label="${esc(home.spot.story.title)}"><div class="wrap">${spotHtml(home.spot.story, 'shelf')}</div></section>`) : ''}${
-            home.rows.map((r) => rowHtml(r, home.spot)).join('')}${genresHtml(home.genres, cat.stories.length)}`}`
-      : emptyShelf()}
-  </main>
-  ${footer()}`;
-  bindStrips();
-}
-
-function bindStrips() {
-  for (const row of app.querySelectorAll('.row')) {
-    const strip = row.querySelector('.strip');
-    const prev = row.querySelector('[data-scroll="-1"]');
-    const next = row.querySelector('[data-scroll="1"]');
-    if (!strip || !prev || !next) continue;
-    const update = () => {
-      prev.disabled = strip.scrollLeft < 4;
-      next.disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4;
-      row.classList.toggle('is-static', prev.disabled && next.disabled);
-    };
-    strip.addEventListener('scroll', update, { passive: true });
-    row.querySelectorAll('[data-scroll]').forEach((b) => b.addEventListener('click', () => {
-      strip.scrollBy({ left: Number(b.dataset.scroll) * strip.clientWidth * 0.85, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-    }));
-    update();
-  }
-}
-
-/* ---------------- search popover (top bar) ---------------- */
-
-async function onTopSearch(input) {
-  const pop = input.form.querySelector('.search-pop');
-  const q = input.value.trim();
-  if (document.body.dataset.view === 'catalog') {
-    filters.q = input.value;
-    const own = app.querySelector('#cat-q');
-    if (own) own.value = input.value;
-    drawGridFn?.();
+  const entries = cat.stories;
+  const bySlug = new Map(entries.map((s) => [s.slug, s]));
+  const reading = progress.all().filter((p) => bySlug.has(p.slug) && (p.page > 0 || owned(p.slug)) && !isFinished(bySlug.get(p.slug), p));
+  const head = `${navBar({ title: 'Pagelark', right: coinPill() })}${largeTitle('Pagelark', { brand: true })}`;
+  if (!entries.length) {
+    app.innerHTML = `<div class="screen home is-empty">${head}${welcomeHtml()}${howItWorks()}</div>`;
     return;
   }
-  if (!q) { pop.hidden = true; input.setAttribute('aria-expanded', 'false'); return; }
-  const cat = await loadCatalog();
-  const hits = filterCatalog(cat.stories, { q }).slice(0, 6);
-  pop.innerHTML = hits.length
-    ? `<ul>${hits.map((s) => `<li><a class="hit" href="#/s/${encodeURIComponent(s.slug)}">${coverHtml(s, 'hit-cover')}<span class="hit-text"><span class="hit-title" lang="${esc(s.lang)}">${esc(s.title)}</span><span class="hit-meta">${esc(t('type.' + storyType(s)))} · ${esc(t('genre.' + s.genre))}</span></span></a></li>`).join('')}</ul>
-       <a class="hit-all" href="#/catalog?q=${encodeURIComponent(q)}">${esc(t('search.all'))}${arrow()}</a>`
-    : `<p class="hit-none">${esc(t('search.none'))}</p>`;
-  pop.hidden = false;
-  input.setAttribute('aria-expanded', 'true');
+  const few = entries.length <= 3;
+  const slides = featuredOf(entries);
+  const cont = reading.length
+    ? `<section class="sec row-continue" aria-labelledby="h-continue">
+        <div class="sec-h"><h2 id="h-continue">${esc(t('home.continue'))}</h2>${reading.length > 1 ? `<a class="more" href="#/library">${esc(t('home.seeAll'))}${icon('chevron')}</a>` : ''}</div>
+        <ul class="hs cont-list">${reading.slice(0, 8).map((p) => contHtml(bySlug.get(p.slug), p)).join('')}</ul>
+      </section>`
+    : '';
+  let body = '';
+  if (few) {
+    body = `${entries.length > 1 ? `<section class="sec shelf-few" aria-labelledby="h-shelf">
+        <div class="sec-h"><h2 id="h-shelf">${esc(t('home.shelf'))}</h2></div>
+        <ul class="group has-thumbs">${sortCatalog(entries, 'shelf').map(storyRow).join('')}</ul>
+      </section>` : ''}${howItWorks()}`;
+  } else {
+    const rows = [];
+    const inSlides = new Set(slides.map((s) => s.slug));
+    const cols = (cat.collections || [])
+      .map((c) => ({ c, items: (c.slugs || []).map((x) => bySlug.get(x)).filter(Boolean) }))
+      .filter((x) => x.items.length >= 2);
+    const colRow = (x, lg) => rowSection('c-' + x.c.id, x.c.title, x.items, { more: `#/shelf/${encodeURIComponent(x.c.id)}`, note: String(x.c.note || ''), lg });
+    if (cols[0]) rows.push(colRow(cols[0], true));
+    const popular = sortCatalog(entries.filter((e) => e.featured && !inSlides.has(e.slug)), 'shelf');
+    if (popular.length >= 2) rows.push(rowSection('popular', t('home.popular'), popular, { more: '#/shelf/popular' }));
+    rows.push(rowSection('new', t('home.new'), sortCatalog(entries, 'new').slice(0, 12), { more: '#/catalog?sort=new' }));
+    for (const x of cols.slice(1)) rows.push(colRow(x, false));
+    const updated = sortCatalog(entries.filter(wasUpdated), 'updated');
+    if (updated.length >= 2) rows.push(rowSection('updated', t('home.updated'), updated.slice(0, 12), { more: '#/catalog?sort=updated' }));
+    for (const g of GENRES) {
+      const items = sortCatalog(entries.filter((e) => e.genre === g), 'shelf');
+      if (items.length >= 3) rows.push(rowSection('g-' + g, t('genre.' + g), items, { more: `#/catalog?genre=${g}` }));
+    }
+    const genres = GENRES.map((g) => ({ g, n: entries.filter((e) => e.genre === g).length })).filter((x) => x.n);
+    const chips = genres.length > 1
+      ? `<section class="sec row-genres" aria-labelledby="h-genres">
+          <div class="sec-h"><h2 id="h-genres">${esc(t('home.genres'))}</h2><a class="more" href="#/catalog">${esc(t('home.allStories'))}${icon('chevron')}</a></div>
+          <ul class="gchips">${genres.map((x) => `<li><a class="gchip" href="#/catalog?genre=${x.g}">${esc(t('genre.' + x.g))}<i>${x.n}</i></a></li>`).join('')}</ul>
+        </section>`
+      : '';
+    body = `${chips}${rows.join('')}`;
+  }
+  app.innerHTML = `<div class="screen home">${head}${carouselHtml(slides)}${cont}${body}</div>`;
+  bindCarousel();
 }
 
-document.addEventListener('input', (e) => {
-  if (e.target.id === 'top-q') onTopSearch(e.target);
-});
-document.addEventListener('submit', (e) => {
-  const f = e.target.closest('[data-search]');
-  if (!f) return;
-  e.preventDefault();
-  const q = f.querySelector('input').value.trim();
-  if (document.body.dataset.view === 'catalog') return;
-  location.hash = `#/catalog${q ? '?q=' + encodeURIComponent(q) : ''}`;
-});
-
-/* ---------------- catalog ---------------- */
+/* ---------------- search (the catalog) ---------------- */
 
 const EMPTY_FILTERS = { q: '', genre: '', lang: '', type: '', free: '', completion: '', sort: 'shelf' };
 const filters = { ...EMPTY_FILTERS };
 let drawGridFn = null;
+const FILTER_KEYS = ['genre', 'lang', 'type', 'free', 'completion'];
+const activeFilterCount = () => FILTER_KEYS.filter((k) => filters[k]).length;
 
 function chipGroup(name, label, values, labelOf) {
   if (values.length < 2 && !filters[name]) return '';
@@ -693,8 +464,57 @@ function chipGroup(name, label, values, labelOf) {
   </div></fieldset>`;
 }
 
-function activeFilterCount() {
-  return ['genre', 'lang', 'type', 'free', 'completion'].filter((k) => filters[k]).length;
+function syncChips(root) {
+  root?.querySelectorAll('[data-filter]').forEach((c) => c.setAttribute('aria-pressed', String(filters[c.dataset.filter] === c.dataset.value)));
+}
+
+function applyChip(chip) {
+  const name = chip.dataset.filter;
+  const v = chip.dataset.value;
+  filters[name] = chip.dataset.toggle && filters[name] === v ? '' : v;
+}
+
+async function openFilters(cat) {
+  const f = facets(cat.stories);
+  const count = () => filterCatalog(cat.stories, filters).length;
+  await openSheet(
+    `<div class="sheet-head"><h2>${esc(t('catalog.filters'))}</h2><button class="navbtn" data-close aria-label="${esc(t('reader.close'))}">${icon('close')}</button></div>
+     <div class="sheet-body fsheet">
+       ${chipGroup('genre', t('catalog.genre'), f.genres, (v) => t('genre.' + v))}
+       ${chipGroup('completion', t('catalog.status'), f.completions, (v) => t('status.' + v))}
+       ${chipGroup('type', t('catalog.type'), f.types, (v) => t('type.' + v))}
+       ${chipGroup('lang', t('catalog.lang'), f.langs, (v) => t('langname.' + v))}
+       <fieldset class="fgroup"><legend>${esc(t('catalog.freePages'))}</legend><div class="chips">
+         ${['', ...FREE_STEPS].map((v) => `<button class="chip" data-filter="free" data-value="${v}" aria-pressed="${filters.free === v}">${esc(t(v === '' ? 'catalog.freeAny' : v === 'all' ? 'catalog.freeAll' : 'catalog.free' + v))}</button>`).join('')}
+       </div></fieldset>
+       <fieldset class="fgroup"><legend>${esc(t('catalog.sort'))}</legend><div class="chips">
+         ${SORTS.map((s) => `<button class="chip" data-sort="${s}" aria-pressed="${filters.sort === s}">${esc(t('sort.' + s))}</button>`).join('')}
+       </div></fieldset>
+     </div>
+     <div class="sheet-foot">
+       <button class="btn btn-primary" data-close data-act="show">${esc(i18n.tp('catalog.showN', count()))}</button>
+       <button class="linkbtn freset" data-act="freset" style="align-self:center">${esc(t('catalog.reset'))}</button>
+     </div>`,
+    {
+      label: t('catalog.filters'),
+      cls: 'filters-sheet',
+      onMount(d) {
+        const refresh = () => {
+          syncChips(d);
+          d.querySelectorAll('[data-sort]').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.sort === filters.sort)));
+          d.querySelector('[data-act=show]').textContent = i18n.tp('catalog.showN', count());
+          drawGridFn?.();
+        };
+        d.addEventListener('click', (e) => {
+          const chip = e.target.closest('[data-filter]');
+          if (chip) { applyChip(chip); refresh(); }
+          const so = e.target.closest('[data-sort]');
+          if (so) { filters.sort = so.dataset.sort; refresh(); }
+          if (e.target.closest('[data-act=freset]')) { Object.assign(filters, { ...EMPTY_FILTERS, q: filters.q }); refresh(); }
+        });
+      },
+    },
+  );
 }
 
 async function viewCatalog(query) {
@@ -706,94 +526,99 @@ async function viewCatalog(query) {
   if (!SORTS.includes(filters.sort)) filters.sort = 'shelf';
   const f = facets(cat.stories);
   const empty = !cat.stories.length;
-  const wide = matchMedia('(min-width: 900px)').matches;
-  app.innerHTML = `${topbar('catalog')}
-  <main class="catalog wrap">
-    <div class="cat-head">
-      <span class="dotfield" aria-hidden="true"></span>
-      <h1>${esc(t('catalog.title'))}</h1>
-      ${empty ? '' : `<div class="cat-head-row">
-        <span class="dfig cat-count" id="cat-count"></span>
-        <label class="cat-sort"><span class="sr-only">${esc(t('catalog.sort'))}</span>
-          <select name="sort">${SORTS.map((s) => `<option value="${s}"${filters.sort === s ? ' selected' : ''}>${esc(t('sort.' + s))}</option>`).join('')}</select>${icon('chevron', 'icon-s')}
-        </label>
-      </div>`}
+  const quick = (name, value, label, toggle = false) => `<button class="chip" data-filter="${name}" data-value="${esc(value)}"${toggle ? ' data-toggle="1"' : ''} aria-pressed="false">${esc(label)}</button>`;
+  app.innerHTML = `<div class="screen catalog">
+    ${navBar({ title: t('nav.search') })}
+    ${largeTitle(t('nav.search'))}
+    ${empty ? `<div class="empty" id="empty"><span class="empty-ic">${icon('books')}</span><h2>${esc(t('home.emptyTitle'))}</h2><p>${esc(t('catalog.emptyShelf'))}</p></div>` : `
+    <div class="search-top" role="search">
+      <label class="searchfield">${icon('search', 'icon-s')}<span class="sr-only">${esc(t('nav.search'))}</span>
+        <input id="cat-q" type="search" value="${esc(filters.q)}" placeholder="${esc(t('search.placeholder'))}" autocomplete="off" enterkeyhint="search">
+        <button type="button" class="search-clear" data-act="clear-q" aria-label="${esc(t('catalog.clear'))}"${filters.q ? '' : ' hidden'}>${icon('clear')}</button>
+      </label>
     </div>
-    <div class="cat-body${empty ? ' is-empty' : ''}">
-      ${empty ? '' : `<aside class="fpanel" aria-label="${esc(t('catalog.filters'))}">
-        <label class="search cat-search">${icon('search', 'icon-s')}<span class="sr-only">${esc(t('nav.search'))}</span>
-          <input id="cat-q" type="search" value="${esc(filters.q)}" placeholder="${esc(t('search.placeholder'))}" autocomplete="off" enterkeyhint="search">
-        </label>
-        <details class="fbox"${wide || activeFilterCount() ? ' open' : ''}>
-          <summary>${icon('sliders', 'icon-s')}<span>${esc(t('catalog.filters'))}</span><span class="fcount" id="fcount"></span>${icon('chevron', 'icon-s fchev')}</summary>
-          <div class="fbody">
-            ${chipGroup('genre', t('catalog.genre'), f.genres, (v) => t('genre.' + v))}
-            ${chipGroup('completion', t('catalog.status'), f.completions, (v) => t('status.' + v))}
-            ${chipGroup('type', t('catalog.type'), f.types, (v) => t('type.' + v))}
-            ${chipGroup('lang', t('catalog.lang'), f.langs, (v) => t('langname.' + v))}
-            <fieldset class="fgroup"><legend>${esc(t('catalog.freePages'))}</legend><div class="chips">
-              ${['', ...FREE_STEPS].map((v) => `<button class="chip" data-filter="free" data-value="${v}" aria-pressed="${filters.free === v}">${esc(t(v === '' ? 'catalog.freeAny' : v === 'all' ? 'catalog.freeAll' : 'catalog.free' + v))}</button>`).join('')}
-            </div></fieldset>
-            <button class="textlink freset" data-act="reset" hidden>${esc(t('catalog.reset'))}</button>
-          </div>
-        </details>
-      </aside>`}
-      <section class="cat-results" aria-live="polite">
-        <ul class="grid" id="grid"></ul>
-        <div class="empty" id="empty" hidden>
-          ${empty ? `<p>${esc(t('catalog.emptyShelf'))}</p>` : `<p>${esc(t('catalog.empty'))}</p><button class="btn btn-quiet" data-act="reset">${esc(t('catalog.reset'))}</button>`}
-        </div>
-      </section>
+    <div class="fchips" role="group" aria-label="${esc(t('catalog.filters'))}">
+      <button class="chip" data-act="filters" aria-haspopup="dialog">${icon('sliders', 'icon-s')}${esc(t('catalog.filters'))}<span class="chip-n" id="fcount"></span></button>
+      <span class="sep" aria-hidden="true"></span>
+      ${quick('genre', '', t('catalog.all'))}
+      ${f.genres.map((g) => quick('genre', g, t('genre.' + g))).join('')}
+      <span class="sep" aria-hidden="true"></span>
+      ${quick('free', 'all', t('card.allFree'), true)}
+      ${f.completions.includes('complete') ? quick('completion', 'complete', t('status.complete'), true) : ''}
     </div>
-  </main>
-  ${footer()}`;
+    <div class="resbar">
+      <span class="rescount" id="cat-count" aria-live="polite"></span>
+      <label class="sortsel"><span class="sr-only">${esc(t('catalog.sort'))}</span>
+        <select name="sort">${SORTS.map((s) => `<option value="${s}"${filters.sort === s ? ' selected' : ''}>${esc(t('sort.' + s))}</option>`).join('')}</select>${icon('down')}
+      </label>
+    </div>
+    <ul class="grid" id="grid"></ul>
+    <div class="empty" id="empty" hidden><span class="empty-ic">${icon('search')}</span><p>${esc(t('catalog.empty'))}</p><button class="btn btn-secondary btn-sm" data-act="reset">${esc(t('catalog.reset'))}</button></div>`}
+  </div>`;
+  if (empty) { drawGridFn = null; return; }
 
   const drawGrid = () => {
+    const grid = app.querySelector('#grid');
+    if (!grid) return;
     const list = sortCatalog(filterCatalog(cat.stories, filters), filters.sort);
-    app.querySelector('#grid').innerHTML = list.map((s) => cardHtml(s)).join('');
+    grid.innerHTML = list.map((s) => cardHtml(s)).join('');
     app.querySelector('#empty').hidden = list.length > 0;
-    if (empty) return;
-    app.querySelector('#cat-count').innerHTML = list.length
-      ? `${dotNumHtml(list.length, { text: i18n.tp('catalog.count', list.length) })}<span class="dfig-unit" aria-hidden="true">${esc(i18n.tp('catalog.count', list.length).replace(/^\d+\s*/, ''))}</span>`
-      : '';
-    const n = activeFilterCount();
-    app.querySelector('#fcount').textContent = n ? String(n) : '';
-    app.querySelector('.freset').hidden = !n && !filters.q;
+    app.querySelector('#cat-count').textContent = i18n.tp('catalog.count', list.length);
+    app.querySelector('#fcount').textContent = activeFilterCount() ? String(activeFilterCount()) : '';
+    app.querySelector('select[name=sort]').value = filters.sort;
+    syncChips(app.querySelector('.fchips'));
   };
   drawGrid();
   drawGridFn = drawGrid;
-  if (empty) return;
 
-  app.querySelector('#cat-q').addEventListener('input', (e) => {
-    filters.q = e.target.value;
-    const top = document.getElementById('top-q');
-    if (top) top.value = filters.q;
+  const q = app.querySelector('#cat-q');
+  const clear = app.querySelector('[data-act=clear-q]');
+  q.addEventListener('input', () => { filters.q = q.value; clear.hidden = !q.value; drawGrid(); });
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') q.blur(); });
+  clear.addEventListener('click', () => { q.value = ''; filters.q = ''; clear.hidden = true; drawGrid(); q.focus(); });
+  app.querySelector('select[name=sort]').addEventListener('change', (e) => { filters.sort = e.target.value; drawGrid(); });
+  app.querySelector('.fchips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-filter]');
+    if (chip) { applyChip(chip); drawGrid(); }
+    if (e.target.closest('[data-act=filters]')) openFilters(cat);
+  });
+  app.querySelector('#empty [data-act=reset]').addEventListener('click', () => {
+    Object.assign(filters, EMPTY_FILTERS);
+    q.value = '';
+    clear.hidden = true;
     drawGrid();
   });
-  app.querySelector('select[name=sort]').addEventListener('change', (e) => { filters.sort = e.target.value; drawGrid(); });
-  if (query?.has('focus')) {
-    const own = app.querySelector('.cat-search');
-    (getComputedStyle(own).display !== 'none' ? own.querySelector('input') : document.getElementById('top-q'))?.focus();
-  }
+  if (query?.has('focus')) q.focus();
 }
 
-app.addEventListener('click', (e) => {
-  const chip = e.target.closest('[data-filter]');
-  if (chip && drawGridFn) {
-    const name = chip.dataset.filter;
-    filters[name] = chip.dataset.value;
-    app.querySelectorAll(`[data-filter=${name}]`).forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.value === filters[name])));
-    drawGridFn();
-  }
-  if (e.target.closest('[data-act=reset]')) {
-    Object.assign(filters, EMPTY_FILTERS);
-    viewCatalog();
-  }
-});
+/* ---------------- a whole shelf ("see all") ---------------- */
 
-/* ---------------- title page ---------------- */
+async function viewShelf(id) {
+  const cat = await loadCatalog();
+  const bySlug = new Map(cat.stories.map((s) => [s.slug, s]));
+  let title = '';
+  let note = '';
+  let items = [];
+  if (id === 'popular') {
+    title = t('home.popular');
+    items = sortCatalog(cat.stories.filter((e) => e.featured), 'shelf');
+  } else {
+    const c = (cat.collections || []).find((x) => String(x.id) === id);
+    if (c) { title = c.title; note = String(c.note || ''); items = (c.slugs || []).map((x) => bySlug.get(x)).filter(Boolean); }
+  }
+  if (!title) return viewNotFound();
+  app.innerHTML = `<div class="screen shelf">
+    ${navBar({ title, back: '#/' })}
+    ${largeTitle(title)}
+    ${note ? `<p class="sec-note shelf-note">${esc(note)}</p>` : ''}
+    <div class="resbar"><span class="rescount">${esc(i18n.tp('catalog.count', items.length))}</span></div>
+    <ul class="grid">${items.map((s) => cardHtml(s)).join('')}</ul>
+  </div>`;
+}
 
-function facts(s) {
+/* ---------------- story page ---------------- */
+
+function factsHtml(s) {
   const chs = chapterCount(s);
   const rows = [
     ['story.type', esc(t('type.' + storyType(s)))],
@@ -803,54 +628,49 @@ function facts(s) {
   ];
   if (chs > 1) rows.push(['story.chapterCount', String(chs)]);
   rows.push(['story.length', esc(t('pages', { n: pageCount(s) }))]);
-  rows.push(['story.free', isPaidStory(s) ? esc(t('pages', { n: freePages(s) })) : esc(t('card.allFree'))]);
-  if (isPaidStory(s)) rows.push(['story.price', priceHtml(t, s.price, s.currency)]);
+  rows.push(['story.free', isPaidStory(s) ? esc(chs > 1 ? i18n.tp('card.freeCh', chaptersOf(s).filter((c) => c.free).length) : t('pages', { n: freePages(s) })) : esc(t('card.allFree'))]);
+  if (isPaidStory(s)) rows.push(['story.price', priceHtml(s.price)]);
   if (s.createdAt) rows.push(['story.added', esc(i18n.date(s.createdAt))]);
   if (wasUpdated(s)) rows.push(['story.updated', esc(i18n.date(s.updatedAt))]);
-  return `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${esc(t(k))}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+  return `<dl class="group facts">${rows.map(([k, v]) => `<div class="cell"><dt class="cell-main"><span class="cell-title">${esc(t(k))}</span></dt><dd class="cell-val">${v}</dd></div>`).join('')}</dl>`;
 }
 
-/** The vault strip that says where the paid part starts. One per screen, by design. */
-function gateRow(s, { chapters = false } = {}) {
+/** The section header that says where the paid part starts. */
+function gateHtml(s, { chapters = false } = {}) {
   const own = owned(s.slug);
   const rest = paidPages(s);
-  return `<li class="pgate vault on-vault${own ? ' is-open' : ''}">
-    <span class="pgate-icon">${icon(own ? 'unlock' : 'lock', 'icon-s')}</span>
-    <span class="pgate-text"><b>${esc(chapters && !own ? t('paywall.title') : t('story.paidPart', { rest: t('pages', { n: rest }) }))}</b><span>${esc(t(own ? 'story.ownedHint' : 'story.paidHint'))}</span></span>
-    ${own ? '' : `<span class="pgate-price">${priceHtml(t, s.price, s.currency)}</span>`}
-  </li>`;
+  return `<div class="pgate${own ? ' is-open' : ''}">
+    <span class="pgate-t"><b>${esc(chapters && !own ? t('paywall.title') : t('story.paidPart', { rest: t('pages', { n: rest }) }))}</b><span>${esc(t(own ? 'story.ownedHint' : 'story.paidHint'))}</span></span>
+    ${own ? '' : priceHtml(s.price)}
+  </div>`;
 }
 
-/** The flat page list: what a story with no chapters has always shown. */
-function pageRows(s, chapter, { gate = true, acc = access(s.slug) } = {}) {
+/** The page list of a story with no chapters: free pages, then the paid part under its header. */
+function pagesList(s) {
+  const [ch] = chaptersOf(s);
+  const acc = access(s.slug);
   const prog = progress.get(s.slug);
   const readUpTo = prog ? prog.page : -1;
   const paid = isPaidStory(s);
-  let out = '';
-  for (let i = 0; i < chapter.pageCount; i++) {
-    const n = chapter.first + i;
-    if (gate && paid && i === chapter.freeUntil && chapter.freeUntil > 0) out += gateRow(s);
-    const locked = !chapterUnlocked(chapter, acc) && i >= chapter.freeUntil;
-    const p = chapter.pages[i];
-    const label = locked ? esc(t('story.page', { n: n + 1 })) : esc(excerpt(p.text, 84) || t('story.page', { n: n + 1 }));
+  const row = (i) => {
+    const n = ch.first + i;
+    const locked = !chapterUnlocked(ch, acc) && i >= ch.freeUntil;
+    const p = ch.pages[i];
+    const label = locked ? t('story.page', { n: n + 1 }) : (excerpt(p.text, 84) || t('story.page', { n: n + 1 }));
     const end = locked
-      ? `<span class="prow-end">${icon('lock', 'icon-s', t('story.locked'))}</span>`
-      : `<span class="prow-end">${p.image ? icon('image', 'icon-s', t('story.withImage')) : ''}${n <= readUpTo ? icon('check', 'icon-s prow-check', t('story.mapRead')) : ''}</span>`;
-    const inner = `<span class="prow-n">${n + 1}</span><span class="prow-text" lang="${esc(s.lang)}">${label}</span>${end}`;
-    out += `<li class="prow${locked ? ' is-locked' : ''}${n <= readUpTo ? ' is-read' : ''}">${locked ? `<span class="prow-in">${inner}</span>` : `<a class="prow-in" href="#/r/${encodeURIComponent(s.slug)}/${n + 1}">${inner}</a>`}</li>`;
-  }
-  return out;
+      ? `<span class="chend">${icon('lock', 'lockic', t('story.locked'))}</span>`
+      : n <= readUpTo ? `<span class="chend">${icon('check', 'tickic', t('story.mapRead'))}</span>`
+      : p.image ? `<span class="chend">${icon('image', 'lockic', t('story.withImage'))}</span>` : '';
+    const inner = `<span class="chnum">${n + 1}</span><span class="cell-main"><span class="pexc" lang="${esc(s.lang)}">${esc(label)}</span></span>${end}`;
+    return `<li class="prow${locked ? ' is-locked' : ''}${n <= readUpTo ? ' is-read' : ''}">${locked ? `<span class="cell">${inner}</span>` : `<a class="cell" href="#/r/${slugUrl(s)}/${n + 1}">${inner}${chev()}</a>`}</li>`;
+  };
+  const split = paid ? ch.freeUntil : ch.pageCount;
+  const free = Array.from({ length: split }, (_, i) => row(i)).join('');
+  const rest = Array.from({ length: ch.pageCount - split }, (_, i) => row(split + i)).join('');
+  return `${free ? `<ol class="group has-icons plist">${free}</ol>` : ''}${paid ? gateHtml(s) : ''}${rest ? `<ol class="group has-icons plist">${rest}</ol>` : ''}`;
 }
 
-function pagesList(s) {
-  const [one] = chaptersOf(s);
-  const paid = isPaidStory(s);
-  // freeUntil 0 puts the gate before the first page, where the loop cannot place it.
-  const head = paid && one.freeUntil === 0 ? gateRow(s) : '';
-  return `<ol class="plist">${head}${pageRows(s, one)}</ol>`;
-}
-
-/** The chapter list: number, title, pages, free or locked with its price, and where you are. */
+/** The chapter list: number, title, pages, and free / open / locked with its price. */
 function chapterList(s) {
   const chs = chaptersOf(s);
   if (chs.length === 1 && chs[0].implicit) return pagesList(s);
@@ -858,51 +678,28 @@ function chapterList(s) {
   const prog = progress.get(s.slug);
   const readUpTo = prog ? prog.page : -1;
   const firstLocked = chs.find((c) => !chapterUnlocked(c, acc));
-  let out = '';
+  const groups = [{ gate: false, rows: [] }];
   for (const ch of chs) {
     const open = chapterUnlocked(ch, acc);
-    if (!open && firstLocked === ch) out += gateRow(s, { chapters: true });
+    if (!open && firstLocked === ch) groups.push({ gate: true, rows: [] });
     const last = ch.first + ch.pageCount - 1;
     const read = ch.pageCount > 0 && readUpTo >= last;
     const here = !read && readUpTo >= ch.first && readUpTo <= last;
-    const mark = read ? `<span class="chrow-mark">${icon('check', 'icon-s', t('chapter.read'))}</span>`
-      : here ? `<span class="chrow-mark is-here">${esc(t('chapter.here'))}</span>`
-      : '';
-    const state = open
-      ? (ch.free ? `<span class="chrow-free">${esc(t('chapter.free'))}</span>` : `<span class="chrow-open">${icon('unlock', 'icon-xs')}${esc(t('chapter.open'))}</span>`)
-      : `<span class="chrow-price">${icon('lock', 'icon-xs')}${priceHtml(t, ch.price, 'coin')}</span>`;
+    const end = !open ? `<span class="chend">${icon('lock', 'lockic')}${priceHtml(ch.price)}</span>`
+      : read ? `<span class="chend">${icon('check', 'tickic', t('chapter.read'))}</span>`
+      : here ? `<span class="chend is-here">${esc(t('chapter.here'))}</span>`
+      : `<span class="chend is-free">${esc(t(ch.free ? 'chapter.free' : 'chapter.open'))}</span>`;
     const resume = here && readUpTo > ch.first ? readUpTo + 1 : ch.first + 1;
-    out += `<li class="chrow${open ? '' : ' is-locked'}${read ? ' is-read' : ''}${here ? ' is-here' : ''}">
-      <details class="chbox">
-        <summary class="chrow-in">
-          <span class="chrow-n">${ch.number}</span>
-          <span class="chrow-text">
-            <span class="chrow-title" lang="${esc(s.lang)}">${esc(ch.title.trim() || t('chapter.untitled'))}</span>
-            <span class="chrow-meta">${esc(t('pages', { n: ch.pageCount }))}<span class="dot" aria-hidden="true"></span>${state}</span>
-          </span>
-          ${mark}
-          ${icon('chevron', 'icon-s chrow-chev')}
-        </summary>
-        <div class="chbody">
-          ${open && ch.pageCount
-            ? `<ol class="plist">${pageRows(s, ch, { gate: false, acc })}</ol>`
-            : `<p class="chbody-note">${esc(open ? t('chapter.empty') : t('story.paidHint'))}</p>`}
-          ${open && !ch.pageCount ? '' : `<a class="btn btn-quiet btn-sm chbody-go" href="#/r/${encodeURIComponent(s.slug)}/${resume}">${esc(open ? (here && readUpTo > ch.first ? t('story.continue', { n: resume }) : t('chapter.start')) : t('paywall.unlockChapter'))}${arrow()}</a>`}
-        </div>
-      </details>
-    </li>`;
+    const sub = `${t('pages', { n: ch.pageCount })}${open && !ch.free ? ' · ' + t('chapter.open') : ''}`;
+    groups[groups.length - 1].rows.push(`<li class="chrow${open ? '' : ' is-locked'}${read ? ' is-read' : ''}${here ? ' is-here' : ''}">
+      <a class="cell" href="#/r/${slugUrl(s)}/${resume}">
+        <span class="chnum">${ch.number}</span>
+        <span class="cell-main"><span class="cell-title" lang="${esc(s.lang)}">${esc(ch.title.trim() || t('chapter.untitled'))}</span><span class="cell-sub">${esc(sub)}</span></span>
+        ${end}${chev()}
+      </a>
+    </li>`);
   }
-  return `<ol class="chlist">${out}</ol>`;
-}
-
-function similarRow(entries, s) {
-  const like = similarStories(entries, s, { limit: 8 });
-  // A strip holding one card looks like a mistake; two is the smallest honest row.
-  if (like.length < 2) return '';
-  return `<section class="row row-similar" aria-labelledby="row-similar">
-    ${rowHead('row-similar', t('story.similar'))}
-    <ul class="strip">${like.map((x) => cardHtml(x)).join('')}</ul>
-  </section>`;
+  return groups.map((g) => `${g.gate ? gateHtml(s, { chapters: true }) : ''}${g.rows.length ? `<ol class="group has-icons chlist">${g.rows.join('')}</ol>` : ''}`).join('');
 }
 
 async function viewStory(slug) {
@@ -913,77 +710,77 @@ async function viewStory(slug) {
   const own = acc.owned;
   const prog = progress.get(slug);
   const paid = isPaidStory(s);
+  const total = pageCount(s);
   const resumeAt = prog ? clampReadable(s, prog.page, acc) : 0;
-  const canResume = prog && prog.page > 0 && resumeAt > 0 && resumeAt < pageCount(s);
-  const tags = (s.tags || []).filter(Boolean);
+  const canResume = prog && prog.page > 0 && resumeAt > 0 && resumeAt < total;
   const chs = chaptersOf(s);
   const chapters = !(chs.length === 1 && chs[0].implicit);
-  const openChapters = chs.filter((c) => chapterUnlocked(c, acc)).length;
-  app.innerHTML = `${topbar()}
-  <div class="tpage" style="--spot:${spot(s)}">
-    <div class="tp-backdrop" aria-hidden="true">${s.cover ? `<img src="${esc(media(s.cover))}" alt="">` : ''}<span class="dotfield"></span></div>
-    <div class="tp-head wrap">
-      ${litHtml(s, { cls: 'tp-cover', inner: own ? `<span class="cchip cchip-owned">${icon('check', 'icon-xs')}${esc(t('catalog.owned'))}</span>` : '' })}
-      <div class="tp-info">
-        <h1 class="tp-title" lang="${esc(s.lang)}">${esc(s.title)}</h1>
-        ${s.author ? `<p class="tp-author">${esc(s.author)}</p>` : ''}
-        ${wasUpdated(s) ? `<p class="tp-upd">${icon('clock', 'icon-xs')}${esc(t('card.updatedShort', { date: i18n.date(s.updatedAt) }))}</p>` : ''}
-      </div>
-      <p class="tp-badges"><span class="pilltag">${esc(t('type.' + storyType(s)))}</span><span class="pilltag pilltag-state">${icon(completionOf(s) === 'complete' ? 'seal' : 'clock', 'icon-xs')}${esc(t('status.' + completionOf(s)))}</span><span class="pilltag">${esc(t('genre.' + s.genre))}</span><span class="pilltag">${esc(t('langshort.' + s.lang))}</span></p>
-      ${trioHtml(s, { own, cls: 'tp-trio' })}
-      <div class="tp-deal vault on-vault">
-        <span class="dotfield" aria-hidden="true"></span>
-        <div class="gauge tp-gauge">
-          <p class="gauge-legend">
-            <span><b>${esc(chapters
-              ? (openChapters === chs.length ? t('catalog.owned') : i18n.tp('library.chaptersOwned', openChapters))
-              : own ? t('catalog.owned') : paid ? t('card.free', { n: freePages(s) }) : t('card.allFree'))}</b></span>
-            ${paid && !own ? `<span class="gauge-locked">${esc(chapters ? i18n.tp('chapter.lockedN', chs.length - openChapters) : t('story.paidShort', { n: paidPages(s) }))}</span>` : ''}
-          </p>
-          ${chapters
-            ? meterHtml({ total: chs.length, filled: openChapters, locked: chs.length - openChapters, cls: 'meter-lg' })
-            : meterHtml({ total: pageCount(s), filled: own ? pageCount(s) : freePages(s), locked: own || !paid ? 0 : paidPages(s), cls: 'meter-lg' })}
-        </div>
-        <div class="tp-actions">
-          <a class="btn btn-accent btn-orb" href="#/r/${encodeURIComponent(slug)}/${canResume ? resumeAt + 1 : 1}" data-act="read">${esc(canResume ? t('story.continue', { n: resumeAt + 1 }) : t('story.read'))}${orb()}</a>
-          ${paid && !own ? `<button class="btn btn-quiet" data-act="buy">${t('story.buy', { price: priceHtml(t, s.price, s.currency) })}</button>` : ''}
-          ${paid && !own ? `<span class="testtag">${esc(t('app.testMode'))}</span>` : ''}
-          ${canResume ? `<a class="textlink" href="#/r/${encodeURIComponent(slug)}/1">${esc(t('story.restart'))}</a>` : ''}
-        </div>
-      </div>
-    </div>
-    <div class="tp-body wrap">
-      <div class="tabs" role="tablist" aria-label="${esc(s.title)}">
-        <button role="tab" id="tab-about" aria-controls="panel-about" aria-selected="true" data-tab="about">${esc(t('story.tabAbout'))}</button>
-        <button role="tab" id="tab-pages" aria-controls="panel-pages" aria-selected="false" tabindex="-1" data-tab="pages">${esc(chapters ? t('story.tabChapters') : t('story.tabPages'))}<span class="tab-n">${chapters ? chs.length : pageCount(s)}</span></button>
-      </div>
+  const tags = (s.tags || []).filter(Boolean);
+  const done = completionOf(s) === 'complete';
+
+  const stats = [];
+  if (chapters) stats.push([String(chs.length), stripNum(i18n.tp('card.chapters', chs.length))]);
+  stats.push([String(total), i18n.tp('unit.pages', total)]);
+  if (own) stats.push([esc(t('catalog.owned')), t('stat.access')]);
+  else if (!paid) stats.push([esc(t('card.allFree')), t('stat.access')]);
+  else stats.push([String(chapters ? chs.filter((c) => c.free).length : freePages(s)), t('stat.free')]);
+  if (!chapters && paid && !own) stats.push([priceHtml(s.price), t('unit.price')]);
+
+  const readLabel = canResume ? t('story.continue', { n: resumeAt + 1 }) : t('story.read');
+  const actions = `<div class="actbar hero-acts-bar">
+      ${paid && !own ? `<button class="btn btn-secondary btn-buy" data-act="buy">${esc(t('story.buyShort'))} ${priceHtml(s.price)}</button>` : ''}
+      <a class="btn btn-primary${canResume ? ' btn-2l' : ''}" href="#/r/${slugUrl(s)}/${canResume ? resumeAt + 1 : 1}" data-act="read" aria-label="${esc(readLabel)}">${canResume ? `<span>${esc(t('story.resume'))}</span><small>${esc(t('library.at', { n: resumeAt + 1, total }))}</small>` : esc(readLabel)}</a>
+      ${paid && !own ? `<span class="actbar-note"><span class="testtag">${esc(t('app.testMode'))}</span></span>` : ''}
+    </div>`;
+  const like = similarStories(cat.stories, s, { limit: 8 });
+
+  app.innerHTML = `<div class="screen story has-actbar" style="--spot:${spot(s)}">
+    ${navBar({ title: s.title, back: '#/', over: true })}
+    <header class="hero">
+      <div class="hero-bg" aria-hidden="true">${s.cover ? `<img src="${esc(media(s.cover))}" alt="">` : ''}</div>
+      <span class="cv hero-cover">${coverHtml(s, 'cover', false)}${own ? `<span class="badge badge-own">${icon('check', 'icon-xs')}${esc(t('catalog.owned'))}</span>` : ''}</span>
+      <h1 class="tp-title" lang="${esc(s.lang)}">${esc(s.title)}</h1>
+      ${s.author ? `<p class="hero-author">${esc(s.author)}</p>` : ''}
+      <p class="tags tp-badges">
+        <span class="tag">${esc(t('type.' + storyType(s)))}</span>
+        <span class="tag${done ? ' is-done' : ''}">${icon(done ? 'check' : 'clock', 'icon-xs')}${esc(t('status.' + completionOf(s)))}</span>
+        <span class="tag">${esc(t('genre.' + s.genre))}</span>
+        <span class="tag">${esc(t('langshort.' + s.lang))}</span>
+        ${wasUpdated(s) ? `<span class="tag">${esc(t('card.updatedShort', { date: i18n.date(s.updatedAt) }))}</span>` : ''}
+      </p>
+      <dl class="stats" style="grid-template-columns:repeat(${Math.min(3, stats.length)},minmax(0,1fr))">${stats.slice(0, 3).map(([v, l]) => `<div><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>
+      ${actions}
+    </header>
+    <div class="story-body">
+      <div class="story-seg"><div class="seg" role="tablist" aria-label="${esc(s.title)}">
+        <button role="tab" id="tab-about" aria-controls="panel-about" aria-selected="true">${esc(t('story.tabAbout'))}</button>
+        <button role="tab" id="tab-pages" aria-controls="panel-pages" aria-selected="false" tabindex="-1">${esc(chapters ? t('story.tabChapters') : t('story.tabPages'))}<span class="seg-n">${chapters ? chs.length : total}</span></button>
+      </div></div>
       <section class="tpanel" role="tabpanel" id="panel-about" aria-labelledby="tab-about">
-        ${String(s.description || '').trim() ? `<div class="desc-wrap">
-          <p class="desc" id="desc" lang="${esc(s.lang)}">${esc(s.description)}</p>
-          <button class="textlink desc-more" data-act="more" aria-controls="desc" aria-expanded="false" hidden>${esc(t('story.more'))}</button>
-        </div>` : ''}
-        ${tags.length ? `<ul class="tags" aria-label="${esc(t('story.tags'))}">${tags.map((x) => `<li><a class="pilltag tag" href="#/catalog?q=${encodeURIComponent(x)}" lang="${esc(s.lang)}">${esc(x)}</a></li>`).join('')}</ul>` : ''}
-        ${facts(s)}
+        ${String(s.description || '').trim() ? `<p class="desc is-clamped" id="desc" lang="${esc(s.lang)}">${esc(s.description)}</p>
+          <div class="desc-more"><button class="linkbtn" data-act="more" aria-controls="desc" aria-expanded="false" hidden>${esc(t('story.more'))}</button></div>` : ''}
+        ${tags.length ? `<ul class="utags" aria-label="${esc(t('story.tags'))}">${tags.map((x) => `<li><a class="tag" href="#/catalog?q=${encodeURIComponent(x)}" lang="${esc(s.lang)}">#${esc(x)}</a></li>`).join('')}</ul>` : ''}
+        <h2 class="group-h">${esc(t('story.details'))}</h2>
+        ${factsHtml(s)}
+        ${canResume ? `<div class="foot-act"><a class="linkbtn" href="#/r/${slugUrl(s)}/1">${esc(t('story.restart'))}</a></div>` : ''}
       </section>
       <section class="tpanel" role="tabpanel" id="panel-pages" aria-labelledby="tab-pages" hidden>
         ${chapterList(s)}
       </section>
     </div>
-    ${similarRow(cat.stories, s)}
-  </div>
-  ${footer()}`;
+    ${like.length >= 2 ? rowSection('similar', t('story.similar'), like) : ''}
+  </div>`;
 
   const desc = app.querySelector('#desc');
   const more = app.querySelector('[data-act=more]');
   if (desc && more) {
     requestAnimationFrame(() => { if (desc.scrollHeight > desc.clientHeight + 2) more.hidden = false; });
     more.addEventListener('click', () => {
-      const open = desc.classList.toggle('is-open');
+      const open = !desc.classList.toggle('is-clamped');
       more.setAttribute('aria-expanded', String(open));
       more.textContent = t(open ? 'story.less' : 'story.more');
     });
   }
-
   const tabs = [...app.querySelectorAll('[role=tab]')];
   const select = (tab, focus) => {
     for (const x of tabs) {
@@ -1000,16 +797,14 @@ async function viewStory(slug) {
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); select(tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length], true); }
     });
   });
-
   app.querySelector('[data-act=buy]')?.addEventListener('click', async () => {
-    if (await buyWholeStory(s)) viewStory(slug);
+    if (await buyWholeStory(s)) { renderTabbar(); await viewStory(slug); bindNav(); }
   });
-  bindStrips();
 }
 
 /**
- * Buying the whole story spends coins; when there are not enough, the reader is
- * offered the test top-up and the purchase goes through straight after.
+ * Buying the whole story spends coins; when there are not enough, the reader is offered
+ * the test top-up and the purchase goes through straight after.
  */
 async function buyWholeStory(s) {
   let r = buyStory({ wallet, store: purchases, story: s });
@@ -1025,7 +820,62 @@ async function buyWholeStory(s) {
 }
 
 function viewNotFound() {
-  app.innerHTML = `${topbar()}<main class="wrap"><div class="empty empty-page"><p>${esc(t('story.notFound'))}</p><a class="btn btn-accent" href="#/catalog">${esc(t('story.toCatalog'))}</a></div></main>`;
+  app.innerHTML = `<div class="screen">${navBar({ back: '#/' })}<div class="empty empty-page"><span class="empty-ic">${icon('book')}</span><p>${esc(t('story.notFound'))}</p><a class="btn btn-primary" href="#/catalog">${esc(t('story.toCatalog'))}</a></div></div>`;
+}
+
+/* ---------------- money: the top-up ---------------- */
+
+function packsHtml(start) {
+  const balance = wallet.balance();
+  return `<div class="group has-icons packs" role="radiogroup" aria-label="${esc(t('wallet.topUpTitle'))}">
+    ${COIN_PACKS.map((n) => `<label class="cell pack">
+      <span class="cell-ic is-tint pack-ic">${coin()}</span>
+      <span class="cell-main"><span class="cell-title">${esc(coinsText(n))}</span><span class="cell-sub">${esc(t('wallet.after', { n: balance + n }))}</span></span>
+      <input type="radio" name="pack" value="${n}"${n === start ? ' checked' : ''}><span class="radio" aria-hidden="true"></span>
+    </label>`).join('')}
+  </div>`;
+}
+
+const topUpLabel = (n) => `${esc(t('wallet.topUpBy'))} ${priceHtml(n)}`;
+
+/** The one place money enters: a pack of test coins, chosen in a sheet built like a payment screen. */
+async function openTopUp() {
+  const start = COIN_PACKS[Math.min(1, COIN_PACKS.length - 1)];
+  const amount = (n) => `<span class="balance-fig"><b>+${n}</b>${coin('icon')}</span>`;
+  const picked = await openSheet(
+    `<div class="sheet-head"><h2>${esc(t('wallet.topUpTitle'))}</h2><button class="navbtn" data-close aria-label="${esc(t('reader.close'))}">${icon('close')}</button></div>
+     <div class="sheet-body">
+       <div class="topup-amount">
+         <p class="topup-figure" aria-live="polite">${amount(start)}</p>
+         <span class="balance-unit">${esc(t('wallet.balance'))}: ${esc(coinsText(wallet.balance()))}</span>
+         <span class="testtag" style="margin-top:10px">${esc(t('app.testMode'))}</span>
+       </div>
+       <p class="topup-text">${esc(t('wallet.topUpBody'))}</p>
+       ${packsHtml(start)}
+     </div>
+     <div class="sheet-foot"><button class="btn btn-primary" data-act="topup-go" data-close="${start}">${topUpLabel(start)}</button></div>`,
+    {
+      label: t('wallet.topUpTitle'),
+      cls: 'is-tinted topup-sheet',
+      onMount(d) {
+        const go = d.querySelector('[data-act=topup-go]');
+        const fig = d.querySelector('.topup-figure');
+        d.querySelector('.packs').addEventListener('change', (e) => {
+          const n = Number(e.target.value);
+          go.dataset.close = String(n);
+          go.innerHTML = topUpLabel(n);
+          fig.innerHTML = amount(n);
+        });
+      },
+    },
+  );
+  const n = Number(picked);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const r = await buyCoins({ provider, wallet, coins: n, title: t('wallet.topUpTitle') });
+  if (r.status === 'paid') toast(t('wallet.topUpDone'));
+  else if (r.status === 'failed') toast(t('buy.failed'));
+  renderTabbar();
+  return r;
 }
 
 /* ---------------- reader ---------------- */
@@ -1038,8 +888,9 @@ function leafHtml(story, slot, acc) {
   if (slot.type === 'page') {
     const p = ch.pages[slot.pi ?? 0] || { text: '', image: '' };
     const title = ch.title.trim();
+    const sub = chs.length > 1 && !ch.implicit ? `${t('chapter.n', { n: 1 })}${title ? ' · ' + title : ''}` : story.author || '';
     const head = slot.index === 0
-      ? `<header class="opening"><p class="opening-mark">${icon('mark', 'icon-s')}</p><h1 lang="${esc(story.lang)}">${esc(story.title)}</h1>${chs.length > 1 && !ch.implicit ? `<p class="opening-ch">${esc(t('chapter.n', { n: 1 }))}${title ? ' · ' + esc(title) : ''}</p>` : ''}</header>`
+      ? `<header class="opening"><h1 lang="${esc(story.lang)}">${esc(story.title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</header>`
       : '';
     return `<div class="leaf-inner">
       ${head}
@@ -1051,64 +902,57 @@ function leafHtml(story, slot, acc) {
   if (slot.type === 'chapter') {
     const title = ch.title.trim();
     return `<div class="leaf-inner chcard">
-      <span class="chcard-num">${dotNumHtml(ch.number, { text: t('chapter.n', { n: ch.number }) })}<span class="chcard-unit" aria-hidden="true">${esc(i18n.tp('card.chapters', 1).replace(/^\d+\s*/, ''))}</span></span>
-      <h2 class="chcard-title" lang="${esc(story.lang)}">${esc(title || t('chapter.untitled'))}</h2>
-      <p class="chcard-meta">${esc(t('pages', { n: ch.pageCount }))}${ch.free ? '' : chapterUnlocked(ch, acc) ? ` · ${esc(t('chapter.open'))}` : ` · ${esc(t('chapter.locked'))}`}</p>
-      <span class="chcard-rule" aria-hidden="true"></span>
+      <span class="chcard-num" aria-hidden="true">${ch.number}</span>
+      <h2 class="chcard-title" lang="${esc(story.lang)}"><span class="sr-only">${esc(t('chapter.n', { n: ch.number }))}. </span>${esc(title || t('chapter.untitled'))}</h2>
+      <p class="chcard-meta">${esc(t('chapter.n', { n: ch.number }))} · ${esc(t('pages', { n: ch.pageCount }))}${ch.free ? '' : chapterUnlocked(ch, acc) ? ` · ${esc(t('chapter.open'))}` : ` · ${esc(t('chapter.locked'))}`}</p>
     </div>`;
   }
   if (slot.type === 'paywall') {
-    const openChapters = chs.filter((c) => chapterUnlocked(c, acc)).length;
     const perChapter = chs.filter((c) => !c.free).reduce((n, c) => n + c.price, 0);
     const balance = wallet.balance();
-    const short = Math.max(0, ch.price - balance);
     const flat = chs.length === 1 && chs[0].implicit;
+    const price = flat ? story.price : ch.price;
+    const short = Math.max(0, price - balance);
     const rest = flat ? paidPages(story) : ch.pageCount - ch.freeUntil;
-    return `<div class="leaf-inner paywall">
-      <div class="pw-card vault on-vault${flat ? '' : ' pw-card-chapter'}">
-        <span class="dotfield" aria-hidden="true"></span>
-        <div class="pw-art" aria-hidden="true">
-          ${story.cover ? `<img class="pw-bg" src="${esc(media(story.cover))}" alt=""><img class="pw-cover" src="${esc(media(story.cover))}" alt="">` : ''}
-          <span class="pw-lock"><svg viewBox="0 0 24 24"><path class="pw-shackle" d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.2" fill="currentColor"/></svg></span>
-        </div>
-        <h2 class="pw-title">${esc(flat ? t('paywall.title') : t('paywall.chapterTitle'))}</h2>
-        ${flat ? '' : `<p class="pw-ch" lang="${esc(story.lang)}">${esc(t('chapter.n', { n: ch.number }))}${ch.title.trim() ? ' · ' + esc(ch.title.trim()) : ''}</p>`}
-        <p class="pw-body">${esc(flat ? t('paywall.body', { rest: t('pages', { n: rest }) }) : t('paywall.chapterBody', { n: ch.number }))}</p>
-        <p class="pw-rest"><span class="dfig">${dotNumHtml((flat ? story.price : ch.price), { cls: 'pw-price', text: priceText(t, (flat ? story.price : ch.price)) })}<span class="dfig-unit" aria-hidden="true">${icon('coin', 'icon-s')}${esc(i18n.tp('unit.coins', (flat ? story.price : ch.price)))}</span></span></p>
-        <p class="pw-balance">${esc(t('wallet.balance'))}: <b>${esc(coinsText(balance))}</b>${short ? `<span class="pw-short">${esc(i18n.tp('paywall.short', short))}</span>` : ''}</p>
-        <div class="gauge pw-gauge">
-          <p class="gauge-legend">
-            <span><b>${esc(flat ? t('card.free', { n: freePages(story) }) : i18n.tp('library.chaptersOwned', openChapters))}</b></span>
-            <span class="gauge-locked">${esc(flat ? t('story.paidShort', { n: rest }) : i18n.tp('chapter.lockedN', chs.length - openChapters))}</span>
-          </p>
-          ${flat
-            ? meterHtml({ total: pageCount(story), filled: freePages(story), locked: rest, cls: 'meter-lg' })
-            : meterHtml({ total: chs.length, filled: openChapters, locked: chs.length - openChapters, cls: 'meter-lg' })}
-        </div>
-        <div class="pw-go">
-          <button class="pw-back" data-act="prev" aria-label="${esc(t('paywall.back'))}">${icon('back')}</button>
-          <button class="btn btn-lumen btn-orb pw-buy" data-act="buy">${esc(flat ? t('paywall.buy') : t('paywall.unlockChapter'))}${orb('unlock')}</button>
-        </div>
-        ${flat ? '' : `<button class="btn btn-quiet pw-whole" data-act="buy-whole">${t('paywall.buyWhole')}<span class="pw-whole-price">${priceHtml(t, story.price, 'coin')}</span></button>
-        ${perChapter > story.price ? `<p class="pw-bundle">${esc(t('paywall.bundleCheaper'))}</p>` : ''}`}
-        <p class="pw-note"><span class="testtag">${esc(t('app.testMode'))}</span><span>${esc(t('paywall.note'))}</span></p>
+    return `<div class="pw-scene" aria-hidden="true">
+        ${story.cover ? `<img class="pw-bg" src="${esc(media(story.cover))}" alt="">` : ''}
+        <span class="cv pw-thumb">${coverHtml(story, 'cover', false)}<span class="pw-lock">${icon('lock', 'ic-shut')}${icon('unlock', 'ic-open')}</span></span>
       </div>
-    </div>`;
+      <section class="pw-sheet" aria-labelledby="pw-title">
+        <div class="grip" aria-hidden="true"></div>
+        <div class="pw-head">
+          <h2 class="pw-title" id="pw-title">${esc(flat ? t('paywall.title') : t('paywall.chapterTitle'))}</h2>
+          ${flat ? '' : `<p class="pw-ch" lang="${esc(story.lang)}">${esc(t('chapter.n', { n: ch.number }))}${ch.title.trim() ? ' · ' + esc(ch.title.trim()) : ''}</p>`}
+          <p class="pw-body">${esc(flat ? t('paywall.body', { rest: t('pages', { n: rest }) }) : t('paywall.chapterBody', { n: ch.number }))}</p>
+        </div>
+        <p class="pw-price"><b aria-hidden="true">${price}</b>${coin('icon')}<span class="sr-only">${esc(t('story.price'))}: ${esc(t('coins', { n: price }))}</span></p>
+        <p class="pw-balance"><span>${esc(t('wallet.balance'))}: <b>${esc(coinsText(balance))}</b></span>${short ? `<span class="pw-short">${esc(i18n.tp('paywall.short', short))}</span>` : ''}</p>
+        <div class="pw-go">
+          <button class="btn btn-secondary btn-round pw-back" data-act="prev" aria-label="${esc(t('paywall.back'))}">${icon('back')}</button>
+          <button class="btn btn-primary pw-buy" data-act="buy">${esc(flat ? t('paywall.buy') : t('paywall.unlockChapter'))}</button>
+        </div>
+        ${flat ? '' : `<button class="btn btn-secondary pw-whole" data-act="buy-whole"><span>${esc(t('paywall.buyWhole'))}</span>${priceHtml(story.price)}</button>
+        ${perChapter > story.price ? `<p class="pw-bundle">${esc(t('paywall.bundleCheaper'))}</p>` : ''}`}
+        <p class="pw-note">${icon('info')}<span><b>${esc(t('app.testMode'))}.</b> ${esc(t('paywall.note'))}</span></p>
+      </section>`;
   }
   return `<div class="leaf-inner theend">
-    <p class="end-orn" aria-hidden="true">${icon('mark')}</p>
+    <span class="end-ic" aria-hidden="true">${icon('check')}</span>
     <h2>${esc(t('reader.end'))}</h2>
     <p>${esc(t('reader.endText', { title: story.title }))}</p>
-    ${PREVIEW ? '' : `<a class="btn btn-accent" href="#/catalog">${esc(t('reader.more'))}</a><a class="textlink" href="#/r/${encodeURIComponent(story.slug)}/1">${esc(t('story.restart'))}</a>`}
+    ${PREVIEW ? '' : `<a class="btn btn-primary" href="#/catalog">${esc(t('reader.more'))}</a><a class="linkbtn" href="#/r/${slugUrl(story)}/1">${esc(t('story.restart'))}</a>`}
   </div>`;
 }
 
-/* The progress gauge in the bottom bar: read pages filled, paid pages hatched. */
-function trackHtml(story, acc, readUpTo = 0) {
+/* The progress track in the bottom bar: read pages filled, the paid part hatched. */
+function trackHtml(story, acc, read = 0) {
   const total = Math.max(1, pageCount(story));
   const locked = pageCount(story) - freePages(story);
   const open = acc.owned ? 0 : chaptersOf(story).filter((c) => !c.free && chapterUnlocked(c, acc)).reduce((n, c) => n + c.pageCount, 0);
-  return meterHtml({ total, filled: readUpTo, locked: Math.max(0, locked - open), max: 20 });
+  const lock = acc.owned ? 0 : Math.max(0, locked - open);
+  return `<div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${read}" aria-label="${esc(t('reader.pageOf', { n: read, total }))}" data-read="${read}" data-locked="${lock}">
+    <span class="track-lock" style="width:${(lock / total) * 100}%"></span><span class="track-read" style="width:${(Math.min(read, total) / total) * 100}%"></span>
+  </div>`;
 }
 
 function renderReader(story, startSlot, { acc = access(story.slug), save = true } = {}) {
@@ -1121,15 +965,15 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
 
   app.innerHTML = `<div class="reader" style="--spot:${spot(story)}">
     <header class="rbar rbar-top">
-      ${PREVIEW ? '<span class="iconbtn" aria-hidden="true"></span>' : `<a class="iconbtn" href="#/s/${encodeURIComponent(story.slug)}" aria-label="${esc(t('reader.exit'))}">${icon('back')}</a>`}
-      <p class="rtitle" lang="${esc(story.lang)}">${esc(story.title)}</p>
-      <button class="iconbtn" data-act="settings" aria-label="${esc(t('reader.settings'))}">${icon('type')}</button>
+      ${PREVIEW ? '<span class="navbtn" aria-hidden="true"></span>' : `<a class="navbtn" href="#/s/${slugUrl(story)}" data-back aria-label="${esc(t('reader.exit'))}">${icon('back')}</a>`}
+      <p class="rtitle"><b lang="${esc(story.lang)}">${esc(story.title)}</b><span class="rsub"></span></p>
+      <button class="navbtn" data-act="settings" aria-label="${esc(t('reader.settings'))}">${icon('type')}</button>
     </header>
     <main class="stage" id="stage" aria-live="polite"></main>
     <footer class="rbar rbar-bottom">
-      <button class="iconbtn" data-act="prev" aria-label="${esc(t('reader.prev'))}">${icon('back')}</button>
-      <div class="track-wrap">${trackHtml(story, have, 0)}<span class="folio"></span></div>
-      <button class="iconbtn" data-act="next" aria-label="${esc(t('reader.next'))}">${icon('next')}</button>
+      <button class="navbtn" data-act="prev" aria-label="${esc(t('reader.prev'))}">${icon('back')}</button>
+      <div class="track-wrap"><div class="track-slot"></div><span class="folio"></span></div>
+      <button class="navbtn" data-act="next" aria-label="${esc(t('reader.next'))}">${icon('next')}</button>
     </footer>
   </div>`;
 
@@ -1146,33 +990,40 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
     stage.appendChild(leaf);
     const reduce = prefersReducedMotion();
     if (old) {
-      if (dir && !reduce) {
-        old.animate([{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${-dir * 28}px)`, opacity: 0 }], { duration: 200, easing: 'ease-in' }).finished.then(() => old.remove());
-        leaf.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }], { duration: 340, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+      if (dir && !reduce && slot.type !== 'paywall' && !old.classList.contains('leaf-paywall')) {
+        old.style.cssText = `position:absolute;left:0;right:0;top:${old.offsetTop}px`;
+        old.animate([{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${-dir * 28}px)`, opacity: 0 }], { duration: 180, easing: 'ease-in' }).finished.then(() => old.remove());
+        leaf.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
       } else old.remove();
     }
-    const folio = root.querySelector('.folio');
-    const pageNo = slot.type === 'page' ? slot.index + 1 : Math.min(slot.index, total);
+    if (slot.type !== 'paywall') window.scrollTo(0, 0);
     const list = chs();
+    const ch = list[slot.ci ?? 0];
+    const pageNo = slot.type === 'page' ? slot.index + 1 : Math.min(slot.index, total);
     const named = list.length > 1 && (slot.type === 'chapter' || slot.type === 'paywall');
-    folio.textContent = slot.type === 'end'
+    const folio = slot.type === 'end'
       ? t('reader.end')
       : named
         ? t('chapter.of', { n: (slot.ci ?? 0) + 1, total: list.length })
         : t('reader.pageOf', { n: pageNo, total });
+    root.querySelector('.folio').textContent = folio;
+    root.querySelector('.rsub').textContent = list.length > 1 && ch && !ch.implicit
+      ? `${t('chapter.n', { n: ch.number })}${ch.title.trim() ? ' · ' + ch.title.trim() : ''}`
+      : folio;
     const read = Math.min(slot.index + (slot.type === 'page' ? 1 : 0), total);
-    const track = root.querySelector('.track-wrap');
-    track.querySelector('.meter')?.remove();
-    track.insertAdjacentHTML('afterbegin', trackHtml(story, have, read));
-    root.querySelector('[data-act=prev]').disabled = at === 0;
-    root.querySelector('[data-act=next]').disabled = at === slots.length - 1;
+    root.querySelector('.track-slot').innerHTML = trackHtml(story, have, read);
+    root.querySelectorAll('[data-act=prev]').forEach((b) => { b.disabled = at === 0; });
+    root.querySelector('.rbar [data-act=next]').disabled = at === slots.length - 1;
     root.dataset.slot = slot.type;
+    if (slot.type === 'paywall') root.classList.remove('immersive');
     if (save && !PREVIEW) {
       if (slot.type === 'page') progress.set(story.slug, slot.index, total, { chapter: (slot.ci ?? 0) + 1, chapters: list.length });
-      history.replaceState(null, '', `#/r/${encodeURIComponent(story.slug)}/${slot.index + 1}`);
+      history.replaceState(history.state, '', `#/r/${slugUrl(story)}/${slot.index + 1}`);
     }
     leaf.querySelector('.pw-buy')?.addEventListener('click', onBuy);
     leaf.querySelector('.pw-whole')?.addEventListener('click', onBuyWhole);
+    const sheet = leaf.querySelector('.pw-sheet');
+    if (sheet) dragToDismiss(sheet, sheet.querySelector('.grip'), () => { sheet.style.transform = ''; go(-1); });
   }
 
   function go(delta) {
@@ -1182,16 +1033,19 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
     paint(Math.sign(delta));
   }
 
-  /** The one authored moment: the lock's shackle lifts, then the page turns. */
+  /** The one authored moment: the lock springs open, then the page turns. */
   async function openUp(page) {
-    const card = stage.querySelector('.pw-card');
-    if (card && !prefersReducedMotion()) {
-      card.classList.add('unlocking');
-      await new Promise((res) => setTimeout(res, 620));
+    const lock = stage.querySelector('.pw-lock');
+    if (lock && !prefersReducedMotion()) {
+      lock.querySelector('.ic-shut')?.remove();
+      lock.querySelector('.ic-open')?.setAttribute('style', 'display:block');
+      lock.animate([{ transform: 'scale(0.8)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      await new Promise((res) => setTimeout(res, 560));
     }
     have = access(story.slug);
     slots = readerSlots(story, have);
     at = clampReadable(story, page, have);
+    renderTabbar();
     paint(1);
   }
 
@@ -1221,8 +1075,7 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
 
   async function onBuyWhole(e) {
     const btn = e.currentTarget;
-    const slot = slots[at];
-    const ch = chs()[slot.ci ?? 0];
+    const ch = chs()[slots[at].ci ?? 0];
     btn.disabled = true;
     const ok = await buyWholeStory(story);
     btn.disabled = false;
@@ -1230,21 +1083,21 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
     await openUp(ch.first + ch.freeUntil);
   }
 
-  // Taps: left third back, right third forward, middle shows/hides the bars.
+  // Taps: left third back, right third forward, the middle shows or hides the bars.
   stage.addEventListener('click', (e) => {
-    if (e.target.closest('a, button, input, label')) return;
+    if (e.target.closest('a, button, input, label, .pw-sheet')) return;
     if (String(getSelection?.() || '').length) return;
     const r = stage.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
     if (x < 0.3) go(-1);
     else if (x > 0.7) go(1);
-    else root.classList.toggle('immersive');
+    else if (root.dataset.slot !== 'paywall') root.classList.toggle('immersive');
   });
 
   // Swipes (touch and pen). Vertical movement scrolls the page instead.
   let sx = 0, sy = 0, tracking = false, leafEl = null;
   stage.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse') return;
+    if (e.pointerType === 'mouse' || e.target.closest('.pw-sheet')) return;
     tracking = true; sx = e.clientX; sy = e.clientY; leafEl = stage.querySelector('.leaf');
   });
   stage.addEventListener('pointermove', (e) => {
@@ -1292,162 +1145,375 @@ async function viewReader(slug, pageParam) {
   renderReader(s, clampReadable(s, want, acc), { acc });
 }
 
+/* Reading settings: the page colour and the text size. */
+function openReaderSettings() {
+  const theme = currentTheme();
+  const size = fontSize();
+  const swatch = (id) => `<label class="swatch swatch-${id}"><input type="radio" name="theme" value="${id}"${theme === id ? ' checked' : ''}><span class="swatch-face" aria-hidden="true">Аа</span><span>${esc(t('theme.' + id))}</span></label>`;
+  openSheet(
+    `<div class="sheet-head"><h2>${esc(t('reader.settings'))}</h2><button class="navbtn" data-close aria-label="${esc(t('reader.close'))}">${icon('close')}</button></div>
+     <div class="sheet-body settings">
+       <fieldset class="fset"><legend class="group-h">${esc(t('theme.label'))}</legend><div class="themes">${READ_THEMES.map(swatch).join('')}</div></fieldset>
+       <h3 class="group-h">${esc(t('reader.font'))}</h3>
+       <div class="stepper">
+         <button data-font="-1" aria-label="${esc(t('reader.smaller'))}">${icon('minus')}</button>
+         <span class="stepper-sample" style="font-size:${size}px">Аа<span class="sr-only"> ${size}px</span></span>
+         <button data-font="1" aria-label="${esc(t('reader.larger'))}">${icon('plus')}</button>
+       </div>
+     </div>`,
+    {
+      label: t('reader.settings'),
+      onMount(d) {
+        d.addEventListener('change', (e) => {
+          if (e.target.name === 'theme') { prefs.set({ theme: e.target.value }); setTheme(e.target.value); }
+        });
+        d.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-font]');
+          if (!b) return;
+          const i = FONT_STEPS.indexOf(fontSize());
+          const next = FONT_STEPS[Math.min(FONT_STEPS.length - 1, Math.max(0, i + Number(b.dataset.font)))];
+          prefs.set({ font: next });
+          document.documentElement.style.setProperty('--read-size', next + 'px');
+          const sample = d.querySelector('.stepper-sample');
+          sample.style.fontSize = next + 'px';
+          sample.querySelector('.sr-only').textContent = ` ${next}px`;
+        });
+      },
+    },
+  );
+}
+
 /* ---------------- library ---------------- */
 
-const LIB_TABS = ['reading', 'read', 'bought', 'wallet'];
+const LIB_TABS = ['reading', 'read', 'bought'];
 
-function shelfRow(s, meta, href, cta, read, locked) {
-  return `<li class="shelf-row" style="--spot:${spot(s)}">
-    <a class="shelf-link" href="${href}">
-      ${coverHtml(s, 'shelf-cover')}
-      <span class="shelf-text">
-        <span class="shelf-title" lang="${esc(s.lang)}">${esc(s.title)}</span>
-        <span class="shelf-meta">${meta}</span>
-        <span class="shelf-bar">${meterHtml({ total: Math.max(1, pageCount(s)), filled: read, locked, max: 14 })}</span>
-      </span>
-      <span class="shelf-cta">${esc(cta)}${arrow()}</span>
-    </a>
-  </li>`;
+function libRow(s, { href, meta, ic = 'clock', read = 0 }) {
+  const total = Math.max(1, pageCount(s));
+  return `<li style="--spot:${spot(s)}"><a class="lrow shelf-row" href="${href}">
+    <span class="cv">${coverHtml(s)}</span>
+    <span class="lrow-main">
+      <span class="lrow-title" lang="${esc(s.lang)}">${esc(s.title)}</span>
+      <span class="lrow-meta">${icon(ic, 'icon-xs')}<span>${esc(meta)}</span></span>
+      ${read ? `<span class="pbar" aria-hidden="true"><span style="width:${Math.round((Math.min(read, total) / total) * 100)}%"></span></span>` : ''}
+    </span>
+    <span class="lrow-cta" aria-hidden="true">${icon('chevron')}</span>
+  </a></li>`;
 }
 
 async function viewLibrary(query) {
+  const want = query?.get('tab');
+  if (want === 'wallet') { location.replace('#/wallet'); return; }
   const cat = await loadCatalog();
   const bySlug = new Map(cat.stories.map((s) => [s.slug, s]));
-  const want = query?.get('tab');
   const tab = LIB_TABS.includes(want) ? want : 'reading';
 
   const started = progress.all().filter((p) => bySlug.has(p.slug));
   const reading = started.filter((p) => !isFinished(bySlug.get(p.slug), p));
   const finished = started.filter((p) => isFinished(bySlug.get(p.slug), p));
-  const boughtSlugs = new Set(purchases.all().map((p) => p.slug).filter((x) => bySlug.has(x)));
+  const bought = purchases.all().filter((p) => bySlug.has(p.slug));
+  const boughtSlugs = new Set(bought.map((p) => p.slug));
   const unlockedSlugs = unlocks.slugs().filter((x) => bySlug.has(x.slug) && !boughtSlugs.has(x.slug));
 
-  const readingHtml = reading.map((p) => {
-    const s = bySlug.get(p.slug);
-    const acc = access(p.slug);
-    const locked = Math.max(0, pageCount(s) - freePages(s));
-    const where = p.chapter && p.chapters > 1 ? `${t('chapter.of', { n: p.chapter, total: p.chapters })} · ` : '';
-    const meta = `${icon('ribbon', 'icon-s')}<span>${esc(where + t('library.at', { n: p.page + 1, total: pageCount(s) }))}</span>`;
-    return shelfRow(s, meta, `#/r/${encodeURIComponent(p.slug)}/${p.page + 1}`, t('story.continue', { n: p.page + 1 }), p.page + 1, acc.owned ? 0 : locked);
-  }).join('');
-
-  const readHtml = finished.map((p) => {
-    const s = bySlug.get(p.slug);
-    const meta = `${icon('check', 'icon-s')}<span>${esc(t('library.finished'))}</span>`;
-    return shelfRow(s, meta, `#/r/${encodeURIComponent(p.slug)}/1`, t('library.readAgain'), pageCount(s), 0);
-  }).join('');
-
-  const boughtHtml = purchases.all().filter((p) => bySlug.has(p.slug)).map((p) => {
-    const s = bySlug.get(p.slug);
-    const prog = progress.get(p.slug);
-    const meta = `${icon('check', 'icon-s')}<span>${esc(t('library.boughtOn', { date: i18n.date(p.at) }))}</span>`;
-    const page = prog ? prog.page + 1 : 1;
-    return shelfRow(s, meta, `#/r/${encodeURIComponent(p.slug)}/${page}`, prog && prog.page > 0 ? t('story.continue', { n: page }) : t('story.read'), prog ? prog.page + 1 : 0, 0);
-  }).join('')
-  + unlockedSlugs.map((x) => {
-    const s = bySlug.get(x.slug);
-    const prog = progress.get(x.slug);
-    const meta = `${icon('unlock', 'icon-s')}<span>${esc(i18n.tp('library.chaptersOwned', x.count))}</span>`;
-    const page = prog ? prog.page + 1 : 1;
-    const locked = Math.max(0, pageCount(s) - freePages(s));
-    return shelfRow(s, meta, `#/r/${encodeURIComponent(x.slug)}/${page}`, prog && prog.page > 0 ? t('story.continue', { n: page }) : t('story.read'), prog ? prog.page + 1 : 0, locked);
-  }).join('');
-
-  const counts = { reading: reading.length, read: finished.length, bought: purchases.all().filter((p) => bySlug.has(p.slug)).length + unlockedSlugs.length, wallet: 0 };
+  const rows = {
+    reading: () => reading.map((p) => {
+      const s = bySlug.get(p.slug);
+      const where = p.chapter && p.chapters > 1 ? `${t('chapter.of', { n: p.chapter, total: p.chapters })} · ` : '';
+      return libRow(s, { href: `#/r/${slugUrl(s)}/${p.page + 1}`, meta: where + t('library.at', { n: p.page + 1, total: pageCount(s) }), ic: 'book', read: p.page + 1 });
+    }).join(''),
+    read: () => finished.map((p) => {
+      const s = bySlug.get(p.slug);
+      return libRow(s, { href: `#/s/${slugUrl(s)}`, meta: t('library.finished'), ic: 'check', read: pageCount(s) });
+    }).join(''),
+    bought: () => bought.map((p) => {
+      const s = bySlug.get(p.slug);
+      const prog = progress.get(p.slug);
+      return libRow(s, { href: `#/r/${slugUrl(s)}/${prog ? prog.page + 1 : 1}`, meta: t('library.boughtOn', { date: i18n.date(p.at) }), ic: 'check', read: prog ? prog.page + 1 : 0 });
+    }).join('') + unlockedSlugs.map((x) => {
+      const s = bySlug.get(x.slug);
+      const prog = progress.get(x.slug);
+      return libRow(s, { href: `#/r/${slugUrl(s)}/${prog ? prog.page + 1 : 1}`, meta: i18n.tp('library.chaptersOwned', x.count), ic: 'unlock', read: prog ? prog.page + 1 : 0 });
+    }).join(''),
+  };
+  const counts = { reading: reading.length, read: finished.length, bought: bought.length + unlockedSlugs.length };
   const emptyFor = { reading: 'library.readingEmpty', read: 'library.readEmpty', bought: 'library.boughtEmpty' };
-  const body = { reading: readingHtml, read: readHtml, bought: boughtHtml }[tab];
+  const emptyIc = { reading: 'book', read: 'check', bought: 'gift' };
+  const body = rows[tab]();
+  const hasBuys = purchases.all().length || unlocks.count();
 
-  app.innerHTML = `${topbar('library')}
-  <main class="wrap library">
-    <h1 class="page-title">${esc(t('library.title'))}</h1>
-    <div class="tabs libtabs">
-      ${LIB_TABS.map((id) => `<a class="libtab" href="#/library?tab=${id}" aria-current="${tab === id ? 'page' : 'false'}">${esc(t('library.tab.' + id))}${counts[id] ? `<span class="tab-n">${counts[id]}</span>` : ''}</a>`).join('')}
-    </div>
-    ${tab === 'wallet'
-      ? walletCard()
-      : body
-        ? `<ul class="shelf">${body}</ul>`
-        : `<div class="empty empty-page"><p>${esc(t(emptyFor[tab]))}</p>${cat.stories.length ? `<a class="btn btn-accent" href="#/catalog">${esc(t('library.toCatalog'))}</a>` : ''}</div>`}
-    ${tab === 'bought' && (purchases.all().length || unlocks.count()) ? `<p class="reset-row"><span class="testtag">${esc(t('app.testMode'))}</span><button class="textlink" data-act="reset-buys">${esc(t('library.reset'))}</button></p>` : ''}
-  </main>
-  ${footer()}`;
+  app.innerHTML = `<div class="screen library library-screen">
+    ${navBar({ title: t('nav.libraryTab') })}
+    ${largeTitle(t('nav.libraryTab'))}
+    <div class="lib-seg"><nav class="seg" aria-label="${esc(t('nav.libraryTab'))}">
+      ${LIB_TABS.map((id) => `<a class="libtab" href="#/library?tab=${id}" aria-current="${tab === id ? 'page' : 'false'}">${esc(t('library.tab.' + id))}${counts[id] ? `<span class="seg-n">${counts[id]}</span>` : ''}</a>`).join('')}
+    </nav></div>
+    ${body
+      ? `<ul class="group has-thumbs shelf">${body}</ul>`
+      : `<div class="empty empty-page"><span class="empty-ic">${icon(emptyIc[tab])}</span><p>${esc(t(emptyFor[tab]))}</p>${cat.stories.length ? `<a class="btn btn-primary" href="#/catalog">${esc(t('library.toCatalog'))}</a>` : ''}</div>`}
+    ${tab === 'bought' && hasBuys ? `<div class="foot-act"><span class="testtag">${esc(t('app.testMode'))}</span><button class="linkbtn danger" data-act="reset-buys">${esc(t('library.reset'))}</button></div>` : ''}
+  </div>`;
+}
 
-  app.querySelector('[data-act=reset-buys]')?.addEventListener('click', () => {
-    if (!confirm(t('library.resetConfirm'))) return;
-    purchases.clear();
-    unlocks.clear();
-    toast(t('library.resetDone'));
-    viewLibrary(query);
+/* ---------------- profile ---------------- */
+
+function balanceHtml({ cta = true } = {}) {
+  const bal = wallet.balance();
+  return `<div class="balance">
+    <span class="balance-cap">${esc(t('wallet.balance'))}</span>
+    <span class="balance-fig"><b class="wal-num">${bal}</b>${coin('icon')}</span>
+    <span class="balance-unit">${esc(i18n.tp('unit.coins', bal))}</span>
+    <span class="testtag">${esc(t('app.testMode'))}</span>
+    ${cta ? `<button class="btn btn-primary" data-act="topup">${icon('plus', 'icon-s')}${esc(t('wallet.topUp'))}</button>` : ''}
+  </div>`;
+}
+
+async function viewProfile() {
+  const bal = wallet.balance();
+  const hasBuys = purchases.all().length || unlocks.count();
+  const hasWallet = bal || wallet.history().length;
+  const dark = currentTheme() === 'dark';
+  const info = (ic, title, sub) => `<li class="cell"><span class="cell-ic is-tint">${icon(ic)}</span><span class="cell-main"><span class="cell-title">${esc(t(title))}</span><span class="cell-sub">${esc(t(sub))}</span></span></li>`;
+  app.innerHTML = `<div class="screen profile profile-screen">
+    ${navBar({ title: t('nav.profile') })}
+    ${largeTitle(t('nav.profile'))}
+    <section class="profile-card wal-card" aria-label="${esc(t('wallet.title'))}">${balanceHtml()}</section>
+    <ul class="group has-icons gap-top">
+      <li><a class="cell" href="#/wallet"><span class="cell-ic">${icon('wallet')}</span><span class="cell-main"><span class="cell-title">${esc(t('profile.walletRow'))}</span></span><span class="cell-val">${bal}</span>${chev()}</a></li>
+      <li><a class="cell" href="#/library"><span class="cell-ic">${icon('books')}</span><span class="cell-main"><span class="cell-title">${esc(t('nav.libraryTab'))}</span></span>${chev()}</a></li>
+    </ul>
+    <h2 class="group-h">${esc(t('profile.settings'))}</h2>
+    <ul class="group has-icons">
+      <li><button class="cell" data-act="prefs" aria-haspopup="dialog"><span class="cell-ic">${icon('globe')}</span><span class="cell-main"><span class="cell-title">${esc(t('lang.label'))}</span></span><span class="cell-val" lang="${i18n.lang}">${esc(t('langname.' + i18n.lang))}</span>${chev()}</button></li>
+      <li><button class="cell" data-act="prefs" aria-haspopup="dialog"><span class="cell-ic">${icon(dark ? 'moon' : 'sun')}</span><span class="cell-main"><span class="cell-title">${esc(t('theme.label'))}</span></span><span class="cell-val">${esc(t('theme.' + (dark ? 'dark' : 'light')))}</span>${chev()}</button></li>
+      <li><button class="cell" data-act="reading" aria-haspopup="dialog"><span class="cell-ic">${icon('type')}</span><span class="cell-main"><span class="cell-title">${esc(t('reader.settings'))}</span></span><span class="cell-val">${fontSize()}</span>${chev()}</button></li>
+    </ul>
+    <h2 class="group-h">${esc(t('profile.about'))}</h2>
+    <ul class="group has-icons">
+      ${info('book', 'band.free', 'band.freeSub')}
+      ${info('coin', 'band.test', 'band.testSub')}
+      ${info('globe', 'band.langs', 'band.langsSub')}
+    </ul>
+    ${hasBuys || hasWallet ? `<h2 class="group-h">${esc(t('profile.test'))}</h2><ul class="group">
+      ${hasBuys ? `<li><button class="cell is-danger" data-act="reset-buys"><span class="cell-main"><span class="cell-title">${esc(t('library.reset'))}</span></span></button></li>` : ''}
+      ${hasWallet ? `<li><button class="cell is-danger" data-act="reset-wallet"><span class="cell-main"><span class="cell-title">${esc(t('wallet.reset'))}</span></span></button></li>` : ''}
+    </ul>` : ''}
+    <div class="about-foot">${icon('mark')}<p>${esc(t('home.foot'))}</p></div>
+  </div>`;
+}
+
+/* Language and theme, in one sheet. */
+function openPrefs() {
+  const theme = currentTheme() === 'dark' ? 'dark' : 'light';
+  openSheet(
+    `<div class="sheet-head"><h2>${esc(t('nav.prefs'))}</h2><button class="navbtn" data-close aria-label="${esc(t('reader.close'))}">${icon('close')}</button></div>
+     <div class="sheet-body prefs-pop">
+       <h3 class="group-h">${esc(t('lang.label'))}</h3>
+       <div class="group" role="radiogroup" aria-label="${esc(t('lang.label'))}">
+         ${UI_LANGS.map((l) => `<label class="cell"><input type="radio" name="lang" value="${l}"${i18n.lang === l ? ' checked' : ''}><span class="cell-main"><span class="cell-title" lang="${l}">${esc(t('langname.' + l))}</span></span>${icon('check', 'tick')}</label>`).join('')}
+       </div>
+       <h3 class="group-h">${esc(t('theme.label'))}</h3>
+       <div class="seg" role="radiogroup" aria-label="${esc(t('theme.label'))}">
+         ${APP_THEMES.map((id) => `<label><input type="radio" name="theme" value="${id}"${theme === id ? ' checked' : ''}><span>${icon(id === 'dark' ? 'moon' : 'sun', 'icon-s')}${esc(t('theme.' + id))}</span></label>`).join('')}
+       </div>
+       <p class="group-f">${esc(t('band.themesSub'))}</p>
+     </div>`,
+    {
+      label: t('nav.prefs'),
+      onMount(d, close) {
+        d.addEventListener('change', (e) => {
+          if (e.target.name === 'theme') { prefs.set({ theme: e.target.value }); setTheme(e.target.value); rerender(); }
+          if (e.target.name === 'lang') { setLang(e.target.value); close(); rerender(); }
+        });
+      },
+    },
+  );
+}
+
+/* ---------------- wallet ---------------- */
+
+async function viewWallet() {
+  const log = wallet.history();
+  const start = COIN_PACKS[Math.min(1, COIN_PACKS.length - 1)];
+  const rowIcon = (e) => e.kind === 'topup' ? icon('plus')
+    : e.kindOf === 'chapter' ? `<span class="wal-ch">${esc(String(e.chapterNumber ?? 1))}</span>`
+    : icon('book');
+  app.innerHTML = `<div class="screen wallet wallet-screen has-actbar">
+    ${navBar({ title: t('wallet.title'), back: '#/profile' })}
+    ${largeTitle(t('wallet.title'))}
+    <section class="wal-card" aria-label="${esc(t('wallet.balance'))}">${balanceHtml({ cta: false })}<p class="group-f wal-note">${esc(t('wallet.note'))}</p></section>
+    <h2 class="group-h">${esc(t('wallet.topUpTitle'))}</h2>
+    ${packsHtml(start)}
+    <p class="group-f">${esc(t('wallet.topUpBody'))}</p>
+    <h2 class="group-h">${esc(t('wallet.history'))}</h2>
+    ${log.length
+      ? `<ul class="group has-icons wal-log">${log.map((e) => {
+          const what = e.kind === 'topup' ? t('wallet.kind.topup')
+            : e.kindOf === 'chapter' ? t('wallet.kind.chapter', { n: e.chapterNumber ?? 1 })
+            : t('wallet.kind.story');
+          const name = e.kind === 'topup' ? '' : String(e.title || e.slug || '');
+          return `<li class="cell wal-row">
+            <span class="cell-ic${e.delta > 0 ? ' is-tint' : ''}" aria-hidden="true">${rowIcon(e)}</span>
+            <span class="cell-main"><span class="cell-title">${esc(name || what)}</span><span class="cell-sub">${esc(name ? `${what} · ${i18n.date(e.at)}` : i18n.date(e.at))}</span></span>
+            <span class="cell-val wal-delta${e.delta > 0 ? ' is-plus' : ''}">${e.delta > 0 ? '+' : '−'}${Math.abs(e.delta)}</span>
+          </li>`;
+        }).join('')}</ul>`
+      : `<p class="group-f wal-empty">${esc(t('wallet.historyEmpty'))}</p>`}
+    ${log.length || wallet.balance() ? `<div class="foot-act"><button class="linkbtn danger" data-act="reset-wallet">${esc(t('wallet.reset'))}</button></div>` : ''}
+    <div class="pinned"><button class="btn btn-primary" data-act="wallet-go" data-pack="${start}">${topUpLabel(start)}</button></div>
+  </div>`;
+  const go = app.querySelector('[data-act=wallet-go]');
+  app.querySelector('.packs').addEventListener('change', (e) => {
+    go.dataset.pack = e.target.value;
+    go.innerHTML = topUpLabel(Number(e.target.value));
   });
-  app.querySelector('[data-act=topup]')?.addEventListener('click', async () => {
-    await openTopUp();
-    viewLibrary(query);
-  });
-  app.querySelector('[data-act=reset-wallet]')?.addEventListener('click', () => {
-    if (!confirm(t('wallet.resetConfirm'))) return;
-    wallet.reset();
-    toast(t('wallet.resetDone'));
-    viewLibrary(query);
+  go.addEventListener('click', async () => {
+    go.disabled = true;
+    const r = await buyCoins({ provider, wallet, coins: Number(go.dataset.pack), title: t('wallet.topUpTitle') });
+    if (r.status === 'paid') toast(t('wallet.topUpDone'));
+    else if (r.status === 'failed') toast(t('buy.failed'));
+    renderTabbar();
+    rerender();
   });
 }
 
 /* ---------------- router ---------------- */
 
 function viewError() {
-  app.innerHTML = `${topbar()}<main class="wrap"><div class="empty empty-page"><p>${esc(t('error.load'))}</p><button class="btn btn-accent" data-act="retry">${esc(t('error.retry'))}</button></div></main>`;
+  app.innerHTML = `<div class="screen">${navBar({})}<div class="empty empty-page"><span class="empty-ic">${icon('refresh')}</span><p>${esc(t('error.load'))}</p><button class="btn btn-primary" data-act="retry">${esc(t('error.retry'))}</button></div></div>`;
   app.querySelector('[data-act=retry]').addEventListener('click', () => location.reload());
 }
 
+const DEPTH = { home: 0, catalog: 0, library: 0, profile: 0, shelf: 1, s: 1, wallet: 1, r: 2 };
+const TAB_OF = { home: 'home', catalog: 'search', shelf: 'home', library: 'library', profile: 'profile', wallet: 'profile' };
+const NO_TABS = new Set(['s', 'r', 'wallet']);
+const GROUPED = new Set(['library', 'profile', 'wallet']);
+const scrollMemory = new Map();
+let navIndex = 0;
+let lastView = null;
+let lastKey = '';
 let routeToken = 0;
+
+function parseHash() {
+  const [path, qs] = location.hash.replace(/^#\/?/, '').split('?');
+  const parts = path.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+  const view = DEPTH[parts[0]] !== undefined ? parts[0] : 'home';
+  return { parts, view, query: qs !== undefined ? new URLSearchParams(qs) : null };
+}
+
+async function show(view, parts, query) {
+  if (view === 's' && parts[1]) await viewStory(parts[1]);
+  else if (view === 'r' && parts[1]) await viewReader(parts[1], parts[2]);
+  else if (view === 'library') await viewLibrary(query);
+  else if (view === 'catalog') await viewCatalog(query);
+  else if (view === 'shelf' && parts[1]) await viewShelf(parts[1]);
+  else if (view === 'profile') await viewProfile();
+  else if (view === 'wallet') await viewWallet();
+  else await viewHome();
+}
+
+/** Re-draws the current screen in place (after a language, theme or wallet change). */
+async function rerender() {
+  const y = window.scrollY;
+  const { parts, view, query } = parseHash();
+  if (view === 'r') return;
+  await show(view, parts, view === 'catalog' ? null : query);
+  bindNav();
+  window.scrollTo(0, y);
+  syncThemeColor();
+}
+
 async function route() {
   const token = ++routeToken;
   cleanupReader?.();
   drawGridFn = null;
-  closePrefs();
-  const [path, qs] = location.hash.replace(/^#\/?/, '').split('?');
-  const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
-  const view = parts[0] || 'home';
-  const query = qs !== undefined ? new URLSearchParams(qs) : null;
-  document.body.dataset.view = view;
-  try {
-    if (view === 's' && parts[1]) await viewStory(parts[1]);
-    else if (view === 'r' && parts[1]) await viewReader(parts[1], parts[2]);
-    else if (view === 'library') await viewLibrary(query);
-    else if (view === 'catalog') await viewCatalog(query);
-    else await viewHome();
-  } catch (err) {
-    console.error(err);
-    if (token === routeToken) viewError();
-    return;
+  document.querySelectorAll('dialog.sheet').forEach((d) => { if (d.open) d.close(); });
+  if (lastKey) scrollMemory.set(lastKey, window.scrollY);
+
+  // Which way did we go? Every history entry carries its place in this visit.
+  let dir = 'none';
+  const st = history.state;
+  if (st && typeof st.i === 'number') {
+    dir = st.i < navIndex ? 'pop' : st.i > navIndex ? 'push' : 'none';
+    navIndex = st.i;
+  } else {
+    dir = navIndex === 0 ? 'none' : 'push';
+    navIndex += 1;
+    history.replaceState({ i: navIndex }, '');
+  }
+  const key = `${navIndex}:${location.hash}`;
+
+  const { parts, view, query } = parseHash();
+  const from = lastView;
+  if (dir !== 'none' && from && DEPTH[from] === 0 && DEPTH[view] === 0) dir = 'fade';
+  else if (dir === 'push' && from && DEPTH[view] < DEPTH[from]) dir = 'pop';
+
+  const paint = async () => {
+    document.body.dataset.view = view;
+    document.body.dataset.tabs = NO_TABS.has(view) ? 'off' : 'on';
+    document.body.dataset.view = view;
+    document.body.classList.toggle('is-grouped', GROUPED.has(view));
+    if (TAB_OF[view]) markTab(TAB_OF[view]);
+    try {
+      await show(view, parts, query);
+    } catch (err) {
+      console.error(err);
+      if (token === routeToken) viewError();
+    }
+    if (token !== routeToken) return;
+    if (view !== 'r') window.scrollTo(0, dir === 'pop' ? scrollMemory.get(key) || 0 : 0);
+    bindNav();
+    syncThemeColor();
+  };
+
+  if (document.startViewTransition && dir !== 'none' && from !== null && !prefersReducedMotion()) {
+    document.documentElement.dataset.nav = dir;
+    const tr = document.startViewTransition(paint);
+    tr.finished.finally(() => { if (token === routeToken) delete document.documentElement.dataset.nav; });
+    try { await tr.updateCallbackDone; } catch { /* the paint reports its own errors */ }
+  } else {
+    await paint();
   }
   if (token !== routeToken) return;
-  if (view !== 'r') window.scrollTo(0, 0);
-  // Move focus to the main heading for screen readers on route change.
+  lastView = view;
+  lastKey = key;
+  // Move focus to the screen's heading for screen readers.
   const h = app.querySelector('h1');
-  if (h && document.activeElement === document.body) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  if (h && (document.activeElement === document.body || !document.activeElement)) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
 }
 
+/* Back buttons go back in history when the screen they lead to is the one we came from. */
 document.addEventListener('click', (e) => {
-  const prefsBtn = e.target.closest('[data-act=prefs]');
-  if (prefsBtn) return togglePrefs(prefsBtn);
-  if (!e.target.closest('.prefs-pop')) closePrefs();
-  const pop = document.getElementById('search-pop');
-  if (pop && !pop.hidden && !e.target.closest('[data-search]')) {
-    pop.hidden = true;
-    document.getElementById('top-q')?.setAttribute('aria-expanded', 'false');
+  const back = e.target.closest('[data-back]');
+  if (back && history.state?.i > 1) {
+    e.preventDefault();
+    history.back();
+    return;
   }
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  if (document.querySelector('.prefs-pop')) closePrefs({ focus: true });
-  const pop = document.getElementById('search-pop');
-  if (pop && !pop.hidden) pop.hidden = true;
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (!act || e.target.closest('dialog, .reader')) return;
+  if (act === 'topup') openTopUp().then((r) => { if (r) rerender(); });
+  if (act === 'prefs') openPrefs();
+  if (act === 'reading') openReaderSettings();
+  if (act === 'reset-buys') {
+    if (!confirm(t('library.resetConfirm'))) return;
+    purchases.clear();
+    unlocks.clear();
+    toast(t('library.resetDone'));
+    rerender();
+  }
+  if (act === 'reset-wallet') {
+    if (!confirm(t('wallet.resetConfirm'))) return;
+    wallet.reset();
+    toast(t('wallet.resetDone'));
+    renderTabbar();
+    rerender();
+  }
 });
 
 /* ---------------- preview (admin) ---------------- */
 
 function startPreview() {
   document.body.dataset.view = 'r';
+  document.body.dataset.tabs = 'off';
   document.body.classList.add('is-preview');
   app.innerHTML = '';
   window.addEventListener('message', (e) => {
@@ -1481,6 +1547,7 @@ applyLang();
 setTheme(currentTheme());
 if (PREVIEW) startPreview();
 else {
+  renderTabbar();
   window.addEventListener('hashchange', route);
   route();
 }
