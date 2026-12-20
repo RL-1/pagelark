@@ -1683,6 +1683,8 @@ body.is-preview .rbar-top .navbtn:first-child { visibility: hidden; }
   .story-seg { max-width: 420px; }
   .story-body { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 820px; }
   .reader .rbar-top { padding-inline: 24px; }
+  /* the progress track keeps to the width of the text column instead of the whole window */
+  .reader .rbar-bottom { padding-inline: max(24px, calc((100% - 820px) / 2)); }
   .stage { padding-top: calc(var(--nav-h) + 56px); }
   .leaf-inner { padding: 0 32px; }
   .pinned { left: 248px; background: none; padding-bottom: 28px; }

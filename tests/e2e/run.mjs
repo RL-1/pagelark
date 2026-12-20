@@ -625,7 +625,7 @@ try {
   await step('buying the whole story from a chapter paywall opens every chapter', async () => {
     await r.goto(FX + '/#/r/nochnoy-tramvay/6');
     await r.waitForSelector('.pw-whole');
-    assert.match(await r.locator('.pw-whole').innerText(), /Купить историю целиком[\s\S]*25/);
+    assert.match(await r.locator('.pw-whole').innerText(), /Купить всю историю \(тест\)[\s\S]*25/);
     assert.match(await r.locator('.leaf-paywall').innerText(), /Целиком дешевле/);
     await r.click('.pw-whole');
     await r.waitForFunction(() => /6 из 9/.test(document.querySelector('.folio')?.textContent || ''), null, { timeout: 6000 });
