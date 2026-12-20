@@ -782,3 +782,10 @@ body[data-view='r'] .toast { bottom: calc(84px + var(--safe-bottom)); }
   .gtile-cover + .gtile-cover { margin-left: -10px; }
   .fband { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 22px 20px; }
 }
+
+/* Deal card on a phone: the test-mode tag stays right under the Buy pill it qualifies,
+   and «Читать сначала» closes the card, centred, instead of the two wrapping apart. */
+@media (max-width: 759px) {
+  .tp-actions .testtag { order: 1; margin: -2px auto 0; }
+  .tp-actions .textlink { order: 2; margin: -6px auto -8px; }
+}
