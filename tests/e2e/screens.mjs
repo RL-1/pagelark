@@ -10,7 +10,7 @@ import { startStatic, repoFiles } from '../../dev/server.mjs';
 import { createMockGitHub } from '../../dev/mock-github.mjs';
 import { fixtureSiteFiles, emptySiteFiles, sparseSiteFiles } from '../fixtures/library.mjs';
 
-const OUT = process.argv[2] || join(homedir(), 'Downloads/claude-2026-12-20/pagelark-v5');
+const OUT = process.argv[2] || join(homedir(), 'Downloads/claude-2026-12-20/pagelark-v6');
 mkdirSync(OUT, { recursive: true });
 const blank = await emptySiteFiles();
 const live = await startStatic(0, undefined, { overlay: blank });
@@ -18,12 +18,25 @@ const LIVE = `http://127.0.0.1:${live.address().port}`;
 const one = await startStatic(0, undefined, { overlay: await sparseSiteFiles() });
 const ONE = `http://127.0.0.1:${one.address().port}`;
 const fx = await startStatic(0, undefined, { overlay: await fixtureSiteFiles() });
+// Two, three and four stories: the home page between the debut shelf and the full one.
+const few = {};
+for (const n of [2, 3, 4]) {
+  const srv = await startStatic(0, undefined, { overlay: await fixtureSiteFiles({ count: n }) });
+  few[n] = { srv, url: `http://127.0.0.1:${srv.address().port}` };
+}
 const FX = `http://127.0.0.1:${fx.address().port}`;
 const mock = createMockGitHub({ owner: 'owner', repo: 'pagelark', files: await repoFiles(undefined, blank), log: () => {} });
 const MOCK = `http://127.0.0.1:${await mock.listen(0)}`;
 const browser = await launch();
 const errors = [];
-const shot = (p, name, opts = {}) => p.screenshot({ path: join(OUT, name + '.png'), ...opts }).then(() => console.log('saved', name));
+/* A full-page capture stitches the page from the top, but the sticky top bar is drawn
+   where the viewport is: after a click has scrolled the page, it would land mid-page.
+   So a full-page shot is always taken from the top. */
+async function shot(p, name, opts = {}) {
+  if (opts.fullPage) { await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(120); }
+  await p.screenshot({ path: join(OUT, name + '.png'), ...opts });
+  console.log('saved', name);
+}
 const settle = (p, ms = 600) => p.waitForTimeout(ms);
 
 async function ctxFor(width, theme, { locale = 'ru-RU', lang, seed } = {}) {
@@ -87,6 +100,17 @@ try {
       await go(p, ONE + '/#/catalog'); await shot(p, '06-one-catalog-390-dark');
       await go(p, ONE + '/#/s/sorok-vosmaya-zima'); await shot(p, '07-one-story-390-dark', { fullPage: true });
       await go(p, ONE + '/#/r/sorok-vosmaya-zima/1', 800); await shot(p, '08-one-reader-390-dark');
+    }
+    await ctx.close();
+  }
+
+  /* ---------- sparse sites: two, three and four stories ---------- */
+  for (const [w, theme] of [[390, 'dark'], [360, 'light'], [1280, 'dark']]) {
+    const ctx = await ctxFor(w, theme);
+    const p = await page(ctx);
+    for (const n of [2, 3, 4]) {
+      await go(p, few[n].url + '/', 800);
+      await shot(p, `09-${n}-stories-home-${w}-${theme}`, { fullPage: true });
     }
     await ctx.close();
   }
@@ -328,4 +352,5 @@ try {
   live.close();
   one.close();
   fx.close();
+  for (const f of Object.values(few)) f.srv.close();
 }
