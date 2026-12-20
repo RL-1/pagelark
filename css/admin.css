@@ -136,8 +136,12 @@ body { background: var(--bg); color: var(--text); }
 .sitem-meta { display: flex; align-items: center; gap: 8px; font: 500 12px/1 var(--sans); color: var(--muted); }
 .sitem-meta .meter { max-width: 76px; color: var(--text); --meter-gap: 2.5px; --meter-cap: 8px; }
 .pill { padding: 3px 9px; border-radius: var(--r-pill); font: 600 11px/1.3 var(--sans); white-space: nowrap; }
-.pill-draft { background: var(--surface-3); color: var(--muted); }
-.pill-published { background: var(--solid); color: var(--solid-ink); }
+.pill { display: inline-flex; align-items: center; gap: 5px; }
+/* Published is the usual state, so it is the quiet one; a draft is the exception and is outlined.
+   The solid pill stays with Publish, the one primary action in the workshop's top bar. */
+.pill-published { background: var(--surface-3); color: var(--text); }
+.pill-published::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.pill-draft { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-2); }
 .warn { display: inline-flex; color: var(--danger); }
 .warn .icon-xs { width: 14px; height: 14px; }
 
@@ -249,7 +253,7 @@ body { background: var(--bg); color: var(--text); }
 .aunit-txt .icon-s { width: 14px; height: 14px; color: var(--ember); }
 
 /* a real switch, not a default checkbox */
-.aswitch { display: inline-flex; align-items: center; gap: 12px; min-height: 46px; cursor: pointer; font-size: 14.5px; }
+.aswitch { position: relative; display: inline-flex; align-items: center; gap: 12px; min-height: 46px; cursor: pointer; font-size: 14.5px; }
 .aswitch input { position: absolute; opacity: 0; width: 0; height: 0; }
 .aswitch-track {
   position: relative; width: 48px; height: 28px; border-radius: var(--r-pill); flex: none;
