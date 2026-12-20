@@ -2,7 +2,8 @@
    The same world as the reader, at lower volume: the ink ground, cards one tone
    above it, no borders, full pills, and the dot gauge counting pages. It is an
    Operate surface, so density and plain labels come before expression; Ember is
-   kept for money and the paywall, and the one pale card is the paid boundary.
+   kept for money and the paywall, and the one strip of the vault (dark, lit from
+   its edges) is the paid boundary. The dot field stands behind the first-run screen.
    Every colour comes from base.css, so the workshop follows the chosen theme. */
 
 :root {
@@ -150,7 +151,7 @@ body { background: var(--bg); color: var(--text); }
 .aback { display: none; }
 .ahead { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
 .ahead-title { display: flex; align-items: baseline; gap: 14px; min-width: 0; flex-wrap: wrap; }
-.ahead h1 { margin: 0; font: 600 27px/1.15 var(--sans); letter-spacing: -0.04em; overflow-wrap: anywhere; }
+.ahead h1 { margin: 0; font: 500 29px/1.15 var(--sans); letter-spacing: -0.035em; overflow-wrap: anywhere; }
 .asaved { font: 500 12.5px/1 var(--sans); color: var(--muted); white-space: nowrap; }
 .asaved.is-saving { color: var(--text); }
 .ahead-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -314,8 +315,10 @@ body { background: var(--bg); color: var(--text); }
 .apage-img { width: 34px; height: 23px; object-fit: cover; border-radius: 4px; }
 .apage-lock { width: 13px; height: 13px; color: var(--ember); }
 .aribbon {
-  display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 9px 12px; border-radius: var(--r-md);
-  background: var(--pale); color: var(--pale-ink); font: 600 11.5px/1.25 var(--sans); letter-spacing: -0.01em;
+  display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 10px 12px; border-radius: var(--r-md);
+  background: radial-gradient(120% 140% at 50% -40%, rgba(var(--vault-glow), 0.55), transparent 70%), var(--vault);
+  color: var(--vault-ink); font: 600 11.5px/1.25 var(--sans); letter-spacing: -0.01em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(var(--vault-glow), 0.2);
 }
 .aribbon .icon-s { color: var(--ember); width: 15px; height: 15px; }
 .aempties { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font: 500 12.5px/1.4 var(--sans); color: var(--muted); }
@@ -376,10 +379,15 @@ body { background: var(--bg); color: var(--text); }
 
 /* ---------- Empty library and first run ---------- */
 
-.aempty { display: grid; justify-items: start; gap: 18px; max-width: 48ch; padding: min(9vh, 70px) 0 0; }
+.aempty { position: relative; isolation: isolate; display: grid; justify-items: start; gap: 18px; max-width: 48ch; padding: min(9vh, 70px) 0 0; }
+.aempty::before {
+  content: ''; position: absolute; inset: -40px -120px -60px -60px; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(circle, var(--dot-c) 0 0.85px, transparent 1.25px); background-size: var(--dot-step) var(--dot-step);
+  -webkit-mask-image: radial-gradient(ellipse 55% 60% at 30% 35%, #000 0 25%, transparent 75%); mask-image: radial-gradient(ellipse 55% 60% at 30% 35%, #000 0 25%, transparent 75%);
+}
 .aempty-art { width: min(260px, 70%); height: auto; color: var(--line-2); }
 .aempty-art .aempty-lark { color: var(--text); }
-.aempty h2 { margin: 0; font: 600 clamp(25px, 6vw, 30px)/1.1 var(--sans); letter-spacing: -0.04em; text-wrap: balance; }
+.aempty h2 { margin: 0; font: 500 clamp(27px, 6.4vw, 34px)/1.1 var(--sans); letter-spacing: -0.04em; text-wrap: balance; }
 .aempty p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; text-wrap: pretty; }
 .aempty-acts { display: flex; gap: 10px; flex-wrap: wrap; }
 .aside-empty { padding: 10px 8px; color: var(--muted); font-size: 13px; line-height: 1.5; }
