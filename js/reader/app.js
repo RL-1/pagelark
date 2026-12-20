@@ -418,22 +418,29 @@ async function viewHome() {
         <ul class="group has-thumbs">${sortCatalog(entries, 'shelf').map(storyRow).join('')}</ul>
       </section>` : ''}${howItWorks()}`;
   } else {
-    const rows = [];
     const inSlides = new Set(slides.map((s) => s.slug));
     const cols = (cat.collections || [])
       .map((c) => ({ c, items: (c.slugs || []).map((x) => bySlug.get(x)).filter(Boolean) }))
       .filter((x) => x.items.length >= 2);
-    const colRow = (x, lg) => rowSection('c-' + x.c.id, x.c.title, x.items, { more: `#/shelf/${encodeURIComponent(x.c.id)}`, note: String(x.c.note || ''), lg });
-    if (cols[0]) rows.push(colRow(cols[0], true));
-    const popular = sortCatalog(entries.filter((e) => e.featured && !inSlides.has(e.slug)), 'shelf');
-    if (popular.length >= 2) rows.push(rowSection('popular', t('home.popular'), popular, { more: '#/shelf/popular' }));
-    rows.push(rowSection('new', t('home.new'), sortCatalog(entries, 'new').slice(0, 12), { more: '#/catalog?sort=new' }));
-    for (const x of cols.slice(1)) rows.push(colRow(x, false));
-    const updated = sortCatalog(entries.filter(wasUpdated), 'updated');
-    if (updated.length >= 2) rows.push(rowSection('updated', t('home.updated'), updated.slice(0, 12), { more: '#/catalog?sort=updated' }));
-    for (const g of GENRES) {
-      const items = sortCatalog(entries.filter((e) => e.genre === g), 'shelf');
-      if (items.length >= 3) rows.push(rowSection('g-' + g, t('genre.' + g), items, { more: `#/catalog?genre=${g}` }));
+    const colRow = (x, lg) => ({ id: 'c-' + x.c.id, title: x.c.title, items: x.items, opts: { more: `#/shelf/${encodeURIComponent(x.c.id)}`, note: String(x.c.note || ''), lg } });
+    const plan = [];
+    if (cols[0]) plan.push(colRow(cols[0], true));
+    plan.push({ id: 'popular', title: t('home.popular'), items: sortCatalog(entries.filter((e) => e.featured && !inSlides.has(e.slug)), 'shelf'), opts: { more: '#/shelf/popular' } });
+    plan.push({ id: 'new', title: t('home.new'), items: sortCatalog(entries, 'new').slice(0, 12), opts: { more: '#/catalog?sort=new' } });
+    for (const x of cols.slice(1)) plan.push(colRow(x, false));
+    plan.push({ id: 'updated', title: t('home.updated'), items: sortCatalog(entries.filter(wasUpdated), 'updated').slice(0, 12), opts: { more: '#/catalog?sort=updated' }, min: 2 });
+    for (const g of GENRES) plan.push({ id: 'g-' + g, title: t('genre.' + g), items: sortCatalog(entries.filter((e) => e.genre === g), 'shelf'), opts: { more: `#/catalog?genre=${g}` }, min: 3 });
+    // A story never sits in two rows in a row, nor more than twice on the page; a row
+    // left with too few stories is dropped, since a strip of one card reads as a mistake.
+    const seen = new Map();
+    let prev = new Set();
+    const rows = [];
+    for (const row of plan) {
+      const items = row.items.filter((x) => !prev.has(x.slug) && (seen.get(x.slug) || 0) < 2);
+      if (items.length < (row.min || 2)) continue;
+      items.forEach((x) => seen.set(x.slug, (seen.get(x.slug) || 0) + 1));
+      prev = new Set(items.map((x) => x.slug));
+      rows.push(rowSection(row.id, row.title, items, row.opts));
     }
     const genres = GENRES.map((g) => ({ g, n: entries.filter((e) => e.genre === g).length })).filter((x) => x.n);
     const chips = genres.length > 1
@@ -1111,7 +1118,11 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
     const dx = e.clientX - sx, dy = e.clientY - sy;
     if (leafEl) leafEl.style.transform = '';
     if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-      stage.addEventListener('click', (ev) => ev.stopImmediatePropagation(), { capture: true, once: true });
+      // A swipe may be followed by a click on the same spot; swallow only that one, and
+      // only briefly, since a drag usually fires no click and the next tap must still work.
+      const swallow = (ev) => ev.stopImmediatePropagation();
+      stage.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => stage.removeEventListener('click', swallow, { capture: true }), 400);
       go(dx < 0 ? 1 : -1);
     }
   };
