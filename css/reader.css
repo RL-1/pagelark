@@ -773,3 +773,12 @@ body[data-view='r'] .toast { bottom: calc(84px + var(--safe-bottom)); }
 @media (min-width: 760px) {
   .spot-gauge .gauge-legend, .tp-gauge .gauge-legend, .debut-gauge .gauge-legend { justify-content: flex-start; gap: 20px; }
 }
+
+/* The narrowest phones: genre names keep their full word, and the footer band reads as one column. */
+@media (max-width: 379px) {
+  .gtile { padding: 12px 10px 12px 14px; gap: 8px; }
+  .gtile-text b { font-size: 14.5px; }
+  .gtile-cover { width: 22px; }
+  .gtile-cover + .gtile-cover { margin-left: -10px; }
+  .fband { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 22px 20px; }
+}
