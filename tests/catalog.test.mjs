@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { buildCatalog, filterCatalog, facets, slugify, validateStory, storyFile, catalogEntry, sortCatalog, homeRows, wasUpdated, similarStories, completionOf, CATALOG_VERSION, TYPES, SLUG_RE } from '../js/core/catalog.js';
+import { buildCatalog, filterCatalog, facets, slugify, validateStory, storyFile, catalogEntry, sortCatalog, homeRows, homeLayout, wasUpdated, similarStories, completionOf, CATALOG_VERSION, TYPES, SLUG_RE } from '../js/core/catalog.js';
 import { fixtureSiteFiles } from './fixtures/library.mjs';
 import { renderPageText, excerpt } from '../js/core/format.js';
 import { buildSiteFiles, referencedMedia } from '../js/core/sitebuild.js';
@@ -269,4 +269,41 @@ test('site build walks chapter pages for media', async () => {
   assert.deepEqual(referencedMedia(s).sort(), ['media/c.webp', 'media/p.webp']);
   const { files } = await buildSiteFiles({ stories: [s], getMedia: async () => new Uint8Array([1]) });
   assert.deepEqual([...files.keys()].sort(), ['data/catalog.json', 'data/stories/ch.json', 'media/c.webp', 'media/p.webp']);
+});
+
+test('home layout: one spot, a few deduped rows, genres as a way in', async () => {
+  const files = await fixtureSiteFiles();
+  const cat = JSON.parse(new TextDecoder().decode(files.get('data/catalog.json')));
+  const check = (home) => {
+    const seen = new Map();
+    const add = (s) => seen.set(s.slug, (seen.get(s.slug) || 0) + 1);
+    add(home.spot.story);
+    home.spot.others.forEach(add);
+    let prev = new Set([home.spot.story.slug, ...home.spot.others.map((s) => s.slug)]);
+    assert.ok(home.rows.length <= 4, 'a few strong rows, not a wall');
+    for (const row of home.rows) {
+      for (const s of row.items) assert.ok(!prev.has(s.slug), `${s.slug} sits in two rows in a row`);
+      row.items.forEach(add);
+      if (row.items.length) prev = new Set(row.items.map((s) => s.slug));
+      assert.ok(row.withSpot || row.items.length >= 2, 'no strip of one card');
+    }
+    for (const [slug, n] of seen) assert.ok(n <= 2, `${slug} shown ${n} times`);
+  };
+  const editorial = homeLayout(cat.stories, { collections: cat.collections });
+  assert.equal(editorial.spot.kind, 'collection');
+  assert.equal(editorial.spot.story.slug, 'nochnoy-tramvay', 'the first story of the first collection');
+  assert.equal(editorial.rows[0].withSpot, true, 'the rest of that collection follows under its name');
+  assert.equal(editorial.rows.some((r) => r.id === 'genre'), false, 'no shelf per genre');
+  assert.deepEqual(editorial.genres.map((g) => g.genre), ['romance', 'drama', 'fantasy', 'mystery']);
+  assert.equal(editorial.genres.reduce((n, g) => n + g.count, 0), cat.stories.length);
+  check(editorial);
+  const reading = homeLayout(cat.stories, { collections: cat.collections, reading: [{ slug: 'dzerkalnyi-mist' }, { slug: 'kofe-na-dvoikh' }] });
+  assert.equal(reading.spot.kind, 'continue');
+  assert.equal(reading.spot.story.slug, 'dzerkalnyi-mist', 'the reader’s own story comes first');
+  assert.deepEqual(reading.spot.others.map((s) => s.slug), ['kofe-na-dvoikh']);
+  check(reading);
+  const bare = homeLayout(cat.stories.map((s) => ({ ...s, featured: false })));
+  assert.equal(bare.spot.kind, 'shelf');
+  check(bare);
+  assert.deepEqual(homeLayout([]), { spot: null, rows: [], genres: [] });
 });

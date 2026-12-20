@@ -179,9 +179,17 @@ export function fixtureCollections() {
   ];
 }
 
-/** data/ and media/ files for the fixture library, as Map(path -> Uint8Array). */
-export async function fixtureSiteFiles() {
-  const { stories, media, collections } = fixtureLibrary();
+/**
+ * data/ and media/ files for the fixture library, as Map(path -> Uint8Array).
+ * `count` keeps only the first stories (and the collections still holding any),
+ * for the sparse home pages: two, three and four stories.
+ */
+export async function fixtureSiteFiles({ count } = {}) {
+  const lib = fixtureLibrary();
+  const stories = count ? lib.stories.slice(0, count) : lib.stories;
+  const keep = new Set(stories.map((s) => s.slug));
+  const collections = lib.collections.map((c) => ({ ...c, slugs: c.slugs.filter((x) => keep.has(x)) })).filter((c) => c.slugs.length);
+  const { media } = lib;
   const { files, missing } = await buildSiteFiles({ stories, collections, siteTitle: 'Pagelark', getMedia: async (p) => media.get(p) || null });
   if (missing.length) throw new Error('fixture media missing: ' + missing.join(', '));
   return files;

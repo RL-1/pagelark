@@ -211,6 +211,59 @@ export function homeRows(entries, { reading = [], collections = [], limit = 12 }
 }
 
 /**
+ * The home page as a hierarchy rather than a wall of equal shelves:
+ *
+ * - `spot`: one story given the room to be read about — the one this reader was
+ *   last reading, else the first story of the first collection, else the first
+ *   featured story, else the first on the shelf. `others` are the rest of the
+ *   stories in progress (shown compactly under it).
+ * - `rows`: at most `maxRows` cover strips (collections, Popular, New, Updated),
+ *   deduped so a story never sits in two consecutive rows (the spot counts as a
+ *   row) and appears at most `perStory` times on the page. A row left with fewer
+ *   than `minRow` stories is dropped: a strip of one card reads as a mistake.
+ *   When the spot came from a collection (or Popular), that row comes first and
+ *   carries `withSpot`, so the spot sits under the row's own name.
+ * - `genres`: every genre in the catalog with its count and first covers, as a
+ *   compact way into the filtered catalog instead of one shelf per genre.
+ */
+export function homeLayout(entries, { reading = [], collections = [], maxRows = 4, perStory = 2, minRow = 2, limit = 12 } = {}) {
+  const out = { spot: null, rows: [], genres: [] };
+  if (!entries.length) return out;
+  const raw = homeRows(entries, { reading, collections, limit: Infinity });
+  const cont = raw.find((r) => r.id === 'continue')?.items || [];
+  const strips = raw.filter((r) => r.id !== 'continue' && r.id !== 'genre');
+  // The row the spot was taken from, if any: its rest is read first, under the same heading.
+  const source = cont.length ? null : strips.find((r) => r.id === 'collection') || strips.find((r) => r.id === 'popular') || null;
+  if (cont.length) out.spot = { kind: 'continue', story: cont[0], others: cont.slice(1, 4) };
+  else if (source) out.spot = { kind: source.id, story: source.items[0], others: [], ...(source.collection ? { collection: source.collection } : {}) };
+  else out.spot = { kind: 'shelf', story: sortCatalog(entries, 'shelf')[0], others: [] };
+  const seen = new Map();
+  const mark = (s) => seen.set(s.slug, (seen.get(s.slug) || 0) + 1);
+  mark(out.spot.story);
+  out.spot.others.forEach(mark);
+  let prev = new Set([out.spot.story.slug, ...out.spot.others.map((s) => s.slug)]);
+  const ordered = source ? [source, ...strips.filter((r) => r !== source)] : strips;
+  for (const row of ordered) {
+    if (out.rows.length >= maxRows) break;
+    const withSpot = row === source;
+    const items = row.items.filter((s) => !prev.has(s.slug) && (seen.get(s.slug) || 0) < perStory).slice(0, limit);
+    if (items.length < minRow) {
+      // The spot's own row keeps its heading even when nothing is left to strip.
+      if (withSpot) out.rows.push({ ...row, items: [], withSpot });
+      continue;
+    }
+    items.forEach(mark);
+    out.rows.push(withSpot ? { ...row, items, withSpot } : { ...row, items });
+    prev = new Set(items.map((s) => s.slug));
+  }
+  for (const g of GENRES) {
+    const items = sortCatalog(entries.filter((e) => e.genre === g), 'shelf');
+    if (items.length) out.genres.push({ genre: g, count: items.length, items: items.slice(0, 3) });
+  }
+  return out;
+}
+
+/**
  * Stories like this one: shared tags first, then the same genre, then the same type.
  * Overlap only — there is no server here to count readers, so nothing is "recommended".
  */
