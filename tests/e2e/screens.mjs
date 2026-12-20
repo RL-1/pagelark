@@ -10,7 +10,7 @@ import { startStatic, repoFiles } from '../../dev/server.mjs';
 import { createMockGitHub } from '../../dev/mock-github.mjs';
 import { fixtureSiteFiles, emptySiteFiles, sparseSiteFiles } from '../fixtures/library.mjs';
 
-const OUT = process.argv[2] || join(homedir(), 'Downloads/claude-2026-12-20/pagelark-v6');
+const OUT = process.argv[2] || join(homedir(), 'Downloads/claude-2026-12-20/pagelark-v7/after');
 mkdirSync(OUT, { recursive: true });
 const blank = await emptySiteFiles();
 const live = await startStatic(0, undefined, { overlay: blank });
@@ -141,7 +141,7 @@ try {
     await shot(p, '14-paywall-390-dark');
     await p.click('.pw-buy'); await settle(p, 450);
     await shot(p, '14b-test-topup-sheet-390-dark');
-    await p.click('dialog.sheet .pack:nth-child(2)'); await settle(p, 330);
+    await p.click('dialog.sheet .pack:nth-child(2)'); await p.click('dialog.sheet [data-act=topup-go]'); await settle(p, 330);
     await shot(p, '14c-unlocking-390-dark');
     await settle(p, 1200);
     await shot(p, '14d-after-purchase-page5-390-dark');

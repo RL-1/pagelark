@@ -1,40 +1,56 @@
 @import url('../fonts/fonts.css');
 
-/* Pagelark: ink and gauge.
-   A near-black ground, calm cards one step lighter, almost no lines; rank comes
-   from tone and from space. Contrast is the system: the main action is a solid
-   pill in the ground's opposite. One accent, Ember, is kept for money and for
-   the locked boundary, and appears nowhere else. The dot gauge (.meter) counts
-   pages: filled = free or read, hollow = still ahead, hatched = behind the paywall. */
+/* Pagelark: ink, light and dots.
+   A deep black ground with a fine dot field behind the hero of each screen, one
+   lit object per screen (a cover in its own light, a balance, a price), and light
+   instead of boxes: depth comes from glow and tone, not from outlines.
+   Two colours have jobs and nothing else does. Lumen (indigo) is light: the glow
+   of the vault and the one luminous button where money is spent. Ember is money's
+   mark: the coin, the lock and the hatched dots of the paid part.
+   The dot gauge (.meter) counts pages: filled = free or read, hollow = still ahead,
+   hatched = behind the paywall; dot numerals (.dnum) set the big figures. */
 
 :root {
   --serif: 'Literata', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --sans: 'Onest', -apple-system, 'Segoe UI', Roboto, sans-serif;
 
-  /* dark (default) */
-  --bg: #09090a;
-  --bg-raise: #101012;
-  --surface: #161618;
-  --surface-2: #202023;
-  --surface-3: #2a2a2e;
+  /* dark (default): the showcase */
+  --bg: #050506;
+  --bg-raise: #0f0f11;
+  --surface: #121214;
+  --surface-2: #1d1d20;
+  --surface-3: #28282c;
   --line: rgba(255, 255, 255, 0.07);
-  --line-2: rgba(255, 255, 255, 0.16);
-  --text: #f4f3f1;
-  --muted: #a3a1a0;
-  --faint: #767475;
+  --line-2: rgba(255, 255, 255, 0.15);
+  --text: #f5f4f2;
+  --muted: #a3a2a8;
+  --faint: #737278;
 
-  /* the one card that goes the other way */
-  --pale: #f3f1ed;
-  --pale-ink: #121214;
-  --pale-muted: #5d5b58;
-  --pale-line: rgba(18, 18, 20, 0.14);
+  /* the dot field behind hero areas (never behind reading text) */
+  --dot-c: rgba(255, 255, 255, 0.11);
+  --dot-step: 13px;
+
+  /* the vault: the lit panel where money happens. Dark in every theme. */
+  --vault: #0a0914;
+  --vault-ink: #f5f4f2;
+  --vault-muted: #aeaacb;
+  --vault-line: rgba(196, 188, 255, 0.17);
+  --vault-glow: 104, 86, 255;
 
   /* the solid pill: the ground's opposite */
-  --solid: #f4f3f1;
+  --solid: #f5f4f2;
   --solid-ink: #0b0b0c;
   --solid-hover: #ffffff;
 
-  /* the single accent: money and the locked boundary */
+  /* Lumen: light. The vault's glow and the one luminous button where money is spent. */
+  --lumen: #6a5bff;
+  --lumen-top: #8577ff;
+  --lumen-bottom: #4c3be6;
+  --lumen-ink: #ffffff;
+  --lumen-text: #aea5ff;
+  --lumen-shade: 18, 8, 90;
+
+  /* Ember: money's mark — the coin, the lock, the hatched paid dots */
   --ember: #ff7a3d;
   --ember-text: #ff9254;
   --ember-ink: #1a0a03;
@@ -43,22 +59,26 @@
   --danger: #ff6f61;
 
   --scrim: rgba(8, 8, 9, 0.74);
-  --focus: #7fb4ff;
+  --focus: #8fb8ff;
 
-  --page: #0f0f10;
+  --page: #0b0b0c;
   --page-ink: #e8e6e3;
   --page-muted: #98969a;
 
   --spot: #c4583a;
 
   --r-pill: 999px;
+  --r-2xl: 34px;
   --r-xl: 28px;
   --r-lg: 22px;
   --r-md: 16px;
   --r-sm: 10px;
   --r-cover: 14px;
+  --r-lit: 18px;
+  --r-group: 24px;
 
   --shadow-cover: 0 2px 4px rgba(0, 0, 0, 0.3), 0 18px 34px -22px rgba(0, 0, 0, 0.85);
+  --shadow-lit: 0 1px 2px rgba(0, 0, 0, 0.4), 0 30px 60px -26px rgba(0, 0, 0, 0.9);
   --shadow-pop: 0 2px 6px rgba(0, 0, 0, 0.3), 0 28px 60px -24px rgba(0, 0, 0, 0.8);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --safe-top: env(safe-area-inset-top, 0px);
@@ -71,25 +91,26 @@
 }
 
 :root[data-theme='light'] {
-  --bg: #edebe7;
-  --bg-raise: #f8f7f4;
-  --surface: #f8f7f4;
-  --surface-2: #e3e1db;
-  --surface-3: #d8d5ce;
+  --bg: #f1efeb;
+  --bg-raise: #faf9f6;
+  --surface: #faf9f6;
+  --surface-2: #e5e3dd;
+  --surface-3: #d9d6cf;
   --line: rgba(20, 18, 16, 0.08);
-  --line-2: rgba(20, 18, 16, 0.2);
-  --text: #16161a;
-  --muted: #56545a;
+  --line-2: rgba(20, 18, 16, 0.18);
+  --text: #141418;
+  --muted: #55535a;
   --faint: #7c7980;
+  --dot-c: rgba(20, 18, 30, 0.12);
 
-  --pale: #16161a;
-  --pale-ink: #f6f5f2;
-  --pale-muted: #a7a5a4;
-  --pale-line: rgba(246, 245, 242, 0.2);
-
-  --solid: #16161a;
+  --solid: #141418;
   --solid-ink: #f8f7f4;
   --solid-hover: #000000;
+
+  --lumen: #5443f0;
+  --lumen-top: #6f60ff;
+  --lumen-bottom: #4331e0;
+  --lumen-text: #4a39d9;
 
   --ember: #d9490d;
   --ember-text: #a93806;
@@ -104,6 +125,7 @@
   --page-muted: #64616a;
 
   --shadow-cover: 0 2px 4px rgba(26, 20, 14, 0.1), 0 18px 32px -22px rgba(26, 20, 14, 0.5);
+  --shadow-lit: 0 1px 2px rgba(26, 20, 14, 0.12), 0 30px 56px -28px rgba(26, 20, 14, 0.55);
   --shadow-pop: 0 2px 8px rgba(26, 20, 14, 0.08), 0 28px 60px -26px rgba(26, 20, 14, 0.4);
   color-scheme: light;
 }
@@ -115,19 +137,27 @@
   --surface-2: #ddd1b9;
   --surface-3: #d1c3a7;
   --line: rgba(60, 40, 16, 0.1);
-  --line-2: rgba(60, 40, 16, 0.24);
+  --line-2: rgba(60, 40, 16, 0.22);
   --text: #231a0f;
   --muted: #5e4f3b;
   --faint: #83735c;
+  --dot-c: rgba(60, 40, 16, 0.14);
 
-  --pale: #231a0f;
-  --pale-ink: #f6efe1;
-  --pale-muted: #b2a48e;
-  --pale-line: rgba(246, 239, 225, 0.22);
+  /* in sepia the vault is warm ink, and its light a deep ink-blue */
+  --vault: #17110b;
+  --vault-ink: #f6efe1;
+  --vault-muted: #c3b49c;
+  --vault-line: rgba(246, 239, 225, 0.17);
+  --vault-glow: 92, 76, 214;
 
   --solid: #231a0f;
   --solid-ink: #f6efe1;
   --solid-hover: #110c06;
+
+  --lumen: #4b3fcf;
+  --lumen-top: #5f52e0;
+  --lumen-bottom: #3c30bd;
+  --lumen-text: #3f33b8;
 
   --ember: #c24a10;
   --ember-text: #973808;
@@ -142,6 +172,7 @@
   --page-muted: #6b5842;
 
   --shadow-cover: 0 2px 4px rgba(60, 36, 14, 0.12), 0 18px 32px -22px rgba(60, 36, 14, 0.5);
+  --shadow-lit: 0 1px 2px rgba(60, 36, 14, 0.14), 0 30px 56px -28px rgba(60, 36, 14, 0.55);
   --shadow-pop: 0 2px 8px rgba(60, 36, 14, 0.1), 0 28px 60px -26px rgba(60, 36, 14, 0.42);
   color-scheme: light;
 }
@@ -186,17 +217,44 @@ input { caret-color: var(--text); }
 /* A big tabular numeral with a small unit beside it. */
 .num {
   display: inline-flex; align-items: baseline; gap: 0.28em;
-  font: 600 var(--num-size, 46px)/0.92 var(--sans);
+  font: 500 var(--num-size, 46px)/0.92 var(--sans);
   /* A big numeral stands alone, never in a column, so it keeps its own widths:
      tabular figures set «11» as two islands. */
-  font-variant-numeric: proportional-nums lining-nums; letter-spacing: -0.05em;
+  font-variant-numeric: proportional-nums lining-nums; letter-spacing: -0.04em;
 }
 .num-unit {
   font: 500 13px/1.25 var(--sans); letter-spacing: -0.005em;
   color: var(--muted); max-width: 8ch; text-wrap: balance;
 }
 .num > svg { width: 0.56em; height: 0.56em; color: var(--ember); align-self: center; margin-left: -0.08em; }
-.on-pale .num-unit { color: var(--pale-muted); }
+.on-vault .num-unit { color: var(--vault-muted); }
+
+/* Dot numerals: the hero figures (a balance, a price, a chapter number) drawn as dots.
+   The svg is aria-hidden; the figure's text sits beside it for screen readers. */
+.dnum { display: inline-flex; align-items: center; line-height: 1; color: inherit; }
+.dnum svg { display: block; height: var(--dn, 60px); width: auto; overflow: visible; }
+.dnum-g { fill: currentColor; }
+/* the dots light up one after another when the figure first appears */
+.dnum-g circle { animation: dot-on 420ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 9ms); transform-box: fill-box; transform-origin: center; }
+@keyframes dot-on { from { opacity: 0.12; transform: scale(0.4); } }
+:root:not([data-theme='light']):not([data-theme='sepia']) .dnum svg,
+.on-vault .dnum svg { filter: drop-shadow(0 0 0.09em rgba(var(--vault-glow), 0.9)) drop-shadow(0 0 0.3em rgba(var(--vault-glow), 0.45)); }
+/* A figure with its unit: the dots bright, the unit small and dimmed beside them. */
+.dfig { display: inline-flex; align-items: flex-end; gap: 10px; }
+.dfig-unit { display: inline-flex; align-items: center; gap: 6px; padding-bottom: 0.1em; font: 400 15px/1.2 var(--sans); color: var(--muted); letter-spacing: -0.01em; }
+.dfig-unit .icon-s { width: 16px; height: 16px; color: var(--ember); --coin-cut: var(--ember-ink); }
+.on-vault .dfig-unit { color: var(--vault-muted); }
+
+/* The dot field: a fine matrix of dots behind a hero, fading out at its edges.
+   Never behind reading text. */
+.dotfield {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(circle, var(--dot-c) 0 0.85px, transparent 1.25px);
+  background-size: var(--dot-step) var(--dot-step);
+  background-position: center top;
+  -webkit-mask-image: radial-gradient(ellipse 70% 62% at 50% 42%, #000 0 30%, transparent 78%);
+  mask-image: radial-gradient(ellipse 70% 62% at 50% 42%, #000 0 30%, transparent 78%);
+}
 
 /* ---------- The dot gauge ---------- */
 /* Rows of dots as a quantity meter: the house motif. Columns share the width,
@@ -211,6 +269,15 @@ input { caret-color: var(--text); }
   background: color-mix(in srgb, currentColor 18%, transparent);
 }
 .meter i.on { background: currentColor; }
+/* The large gauge is lit: filled dots carry a little light of their own, and on first
+   paint they fill along the row, one after another. */
+.meter-lg i.on {
+  background: radial-gradient(circle at 38% 34%, color-mix(in srgb, currentColor 70%, #fff), currentColor 62%);
+  animation: dot-fill 520ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 34ms + 80ms);
+}
+:root:not([data-theme='light']):not([data-theme='sepia']) .meter-lg i.on,
+.on-vault .meter-lg i.on { box-shadow: 0 0 10px -1px color-mix(in srgb, currentColor 55%, transparent); }
+@keyframes dot-fill { from { transform: scale(0.35); opacity: 0.15; } }
 .meter i.lock {
   background: var(--ember);
   -webkit-mask-image: repeating-linear-gradient(135deg, #000 0 1.3px, transparent 1.3px 3px);
@@ -219,15 +286,15 @@ input { caret-color: var(--text); }
 /* Workshop states: a hollow ring is a page with nothing written on it. */
 .meter i.gap { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 32%, transparent); }
 .meter i.lock.gap { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ember); -webkit-mask-image: none; mask-image: none; }
-.meter-lg { --meter-gap: 6px; --meter-cap: 21px; }
+.meter-lg { --meter-gap: 7px; --meter-cap: 20px; }
 .gauge { display: grid; gap: 10px; }
 .gauge-legend {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
   font: 500 12.5px/1.3 var(--sans); color: var(--muted);
 }
 .gauge-legend b { font-weight: 600; color: var(--text); }
-.on-pale .gauge-legend { color: var(--pale-muted); }
-.on-pale .gauge-legend b { color: var(--pale-ink); }
+.on-vault .gauge-legend { color: var(--vault-muted); }
+.on-vault .gauge-legend b { color: var(--vault-ink); }
 .gauge-locked { color: var(--ember-text); }
 
 /* ---------- The placeholder cover ---------- */
@@ -278,10 +345,29 @@ input { caret-color: var(--text); }
 .btn-quiet { box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text); }
 .btn-quiet:hover { box-shadow: inset 0 0 0 1px var(--text); }
 /* inside a pale card the roles invert */
-.on-pale .btn-accent { background: var(--pale-ink); color: var(--pale); }
-.on-pale .btn-accent:hover { background: color-mix(in srgb, var(--pale-ink) 86%, var(--pale)); }
-.on-pale .btn-quiet { color: var(--pale-ink); box-shadow: inset 0 0 0 1px var(--pale-line); }
-.on-pale .btn-quiet:hover { box-shadow: inset 0 0 0 1px var(--pale-ink); }
+.on-vault .btn-accent { background: var(--vault-ink); color: var(--vault); }
+.on-vault .btn-accent:hover { background: color-mix(in srgb, var(--vault-ink) 86%, var(--vault)); }
+.on-vault .btn-quiet { color: var(--vault-ink); box-shadow: inset 0 0 0 1px var(--vault-line); }
+.on-vault .btn-quiet:hover { box-shadow: inset 0 0 0 1px var(--vault-ink); }
+/* Lumen: the one luminous button, where money is spent. Lit from above, glowing below. */
+.btn-lumen {
+  background: linear-gradient(180deg, var(--lumen-top), var(--lumen-bottom)); color: var(--lumen-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 -3px 8px rgba(var(--lumen-shade), 0.35), 0 14px 34px -12px rgba(var(--vault-glow), 0.85);
+}
+.btn-lumen:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 8px rgba(var(--lumen-shade), 0.3), 0 16px 40px -10px rgba(var(--vault-glow), 1); filter: brightness(1.06); }
+.btn-lumen .price .icon-s { color: currentColor; --coin-cut: var(--lumen-bottom); }
+/* A pill with a round light inside it at the far end, holding the action's glyph. */
+.btn-orb { position: relative; min-height: 58px; padding: 0 64px; }
+.btn-orb .orb {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%;
+  background: #fff; color: #0b0b0c; box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.45);
+  transition: transform 320ms var(--ease-out);
+}
+.btn-orb .orb svg { width: 19px; height: 19px; }
+.btn-orb:hover .orb { transform: translateY(-50%) translateX(2px) rotate(-8deg); }
+.btn-accent.btn-orb .orb { background: var(--solid-ink); color: var(--solid); }
+.on-vault .btn-accent.btn-orb .orb { background: var(--vault); color: var(--vault-ink); }
 .btn[disabled] { opacity: 0.45; cursor: not-allowed; transform: none; }
 .btn-sm { min-height: 44px; padding: 0 20px; font-size: 14.5px; }
 
@@ -299,8 +385,8 @@ input { caret-color: var(--text); }
   transition: color 160ms, text-decoration-color 160ms;
 }
 .textlink:hover { color: var(--text); text-decoration-color: currentColor; }
-.on-pale .textlink { color: var(--pale-muted); }
-.on-pale .textlink:hover { color: var(--pale-ink); }
+.on-vault .textlink { color: var(--vault-muted); }
+.on-vault .textlink:hover { color: var(--vault-ink); }
 
 /* Small pill tags: genres, languages, story tags. */
 .pilltag {
@@ -312,7 +398,7 @@ input { caret-color: var(--text); }
 /* Price: tabular numeral plus a drawn star or coin, in Ember. */
 .price { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .price .icon-s { color: var(--ember); --coin-cut: var(--ember-ink); width: 15px; height: 15px; }
-.btn-accent .price .icon-s, .on-pale .btn-accent .price .icon-s { color: currentColor; --coin-cut: var(--solid-ink); }
+.btn-accent .price .icon-s, .on-vault .btn-accent .price .icon-s { color: currentColor; --coin-cut: var(--solid-ink); }
 
 /* Test-mode tag: always visible where money is mentioned. */
 .testtag {
@@ -322,7 +408,35 @@ input { caret-color: var(--text); }
   color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-2);
 }
 .testtag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ember); flex: none; }
-.on-pale .testtag { color: var(--pale-muted); box-shadow: inset 0 0 0 1px var(--pale-line); }
+.on-vault .testtag { color: var(--vault-muted); box-shadow: inset 0 0 0 1px var(--vault-line); }
+
+/* ---------- The vault ----------
+   The lit panel where money happens: the paywall, the deal on the story page, the
+   paid boundary in a page list, the top-up sheet. Dark in every theme, with an inner
+   light of Lumen rising from its edges, the way a screen lights a hand at night. */
+.vault {
+  position: relative; isolation: isolate; overflow: hidden;
+  background: var(--vault); color: var(--vault-ink); border-radius: var(--r-2xl);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px rgba(var(--vault-glow), 0.16),
+    0 30px 70px -36px rgba(var(--vault-glow), 0.55);
+}
+.vault::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+  background:
+    radial-gradient(130% 55% at 50% -8%, rgba(var(--vault-glow), 0.62), transparent 62%),
+    radial-gradient(60% 70% at -6% 30%, rgba(var(--vault-glow), 0.34), transparent 70%),
+    radial-gradient(60% 70% at 106% 30%, rgba(var(--vault-glow), 0.30), transparent 70%),
+    radial-gradient(90% 40% at 50% 112%, rgba(var(--vault-glow), 0.38), transparent 70%);
+}
+.vault > * { position: relative; }
+/* small figures that sit in the vault's corners, like a meter's readings */
+.vstat { display: grid; gap: 3px; font: 400 12px/1.2 var(--sans); color: var(--vault-muted); letter-spacing: -0.005em; }
+.vstat b { font: 500 19px/1 var(--sans); color: var(--vault-ink); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.vstat-end { text-align: right; justify-items: end; }
+.vstat .gauge-locked, .vstat b.gauge-locked { color: var(--ember-text); }
+.on-vault { --ember-text: #ff9a5e; }
 
 /* Segmented control (theme, language) */
 .segmented { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface-2); border-radius: var(--r-pill); padding: 4px; gap: 4px; }
@@ -340,7 +454,7 @@ dialog.sheet {
   padding-bottom: var(--safe-bottom);
   box-shadow: 0 -10px 46px rgba(0, 0, 0, 0.5);
 }
-dialog.sheet.on-pale { background: var(--pale); color: var(--pale-ink); }
+dialog.sheet.on-vault { background: var(--vault); color: var(--vault-ink); }
 dialog.sheet::backdrop { background: rgba(6, 6, 7, 0.66); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 dialog.sheet[open] { animation: sheet-in 380ms var(--ease-out); }
 @keyframes sheet-in { from { transform: translateY(44px); opacity: 0; } }
@@ -363,5 +477,7 @@ dialog.sheet[open] { animation: sheet-in 380ms var(--ease-out); }
 .toast.show { transform: translate(-50%, 0); opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+  /* the breathing light simply stays lit */
+  .lit-glow { animation: none !important; }
 }

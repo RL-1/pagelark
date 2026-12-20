@@ -30,8 +30,50 @@ export function meterHtml({ total, filled = 0, locked = 0, max = 18, cls = '' } 
   const on = t <= n ? Math.min(n, Math.max(0, filled)) : scale(filled);
   const lk = Math.min(n - on, t <= n ? Math.max(0, locked) : scale(locked));
   let dots = '';
-  for (let i = 0; i < n; i++) dots += `<i class="${i < on ? 'on' : i >= n - lk ? 'lock' : ''}"></i>`;
+  for (let i = 0; i < n; i++) dots += `<i class="${i < on ? 'on' : i >= n - lk ? 'lock' : ''}" style="--i:${i}"></i>`;
   return `<span class="meter${cls ? ' ' + cls : ''}" style="--n:${n}" aria-hidden="true">${dots}</span>`;
+}
+
+/* Dot numerals: the big figures drawn as dots, the way the gauge draws pages. Each glyph
+   is a list of dot centres in a 10 × 16 box, sampled once at an even step along a
+   single-stroke figure (so strokes that meet share a dot instead of doubling it). */
+const DOT_GLYPHS = {
+  0: '5,1 7,1.6 8.3,3.3 8.8,5.3 9,7.5 8.9,9.6 8.6,11.7 7.8,13.7 6.1,14.9 3.9,14.9 2.2,13.7 1.4,11.7 1.1,9.6 1,7.5 1.2,5.3 1.7,3.3 3,1.6',
+  1: '6,1 6,3 6,5 6,7 6,9 6,11 6,13 6,15 2.6,3.8 4.3,2.4',
+  2: '1.2,15 3.1,15 5.1,15 7.1,15 9,15 1.4,4.6 2.1,2.5 3.9,1.2 6.1,1.1 7.9,2.2 8.7,4.2 8.2,6.4 6.9,8.2 5.4,9.8 4,11.5 2.6,13.3',
+  3: '1.5,3.2 3,1.6 5.1,1 7.3,1.5 8.5,3.3 8.3,5.5 6.7,7 4.6,7.6 8.4,9.3 9,11.3 8.5,13.3 6.9,14.7 4.8,15 2.7,14.5 1.2,13',
+  4: '7,15 7,13 7,11 7,9 7,7 7,5 7,3 7,1 1,11 3.1,11 5.2,11 9.4,11 5.8,3 4.6,5 3.4,7 2.2,9',
+  5: '8.6,1 6.5,1 4.3,1 2.2,1 2,3.2 1.8,5.3 1.6,7.5 3.5,6.4 5.6,6.2 7.5,7 8.7,8.8 9,10.9 8.5,13 7,14.5 4.9,15 2.8,14.6 1.2,13.2',
+  6: '7.9,1.7 5.9,1 3.7,1.4 2.2,2.9 1.4,4.9 1.1,7 1,9.2 1.3,11.3 2.1,13.3 3.7,14.7 5.8,14.9 7.7,13.9 8.8,12.1 9,9.9 8.2,7.9 6.5,6.6 4.4,6.5 2.4,7.3',
+  7: '1,1 3,1 5,1 7,1 9,1 8.3,3 7.6,5 6.9,7 6.1,9 5.4,11 4.7,13 4,15',
+  8: '5,7.6 3,7 1.7,5.4 1.7,3.2 3,1.6 5,1 7,1.6 8.3,3.2 8.3,5.4 7,7 1.3,9.7 1,11.8 2,13.8 3.9,14.9 6.1,14.9 8,13.8 9,11.8 8.7,9.7',
+  9: '2.1,14.3 4.1,15 6.3,14.6 7.8,13.1 8.6,11.1 8.9,9 9,6.8 8.7,4.7 7.9,2.7 6.3,1.3 4.2,1.1 2.3,2.1 1.2,3.9 1,6.1 1.8,8.1 3.5,9.4 5.6,9.5 7.6,8.7',
+  "+": '5,4.5 5,6.8 5,9.2 5,11.5 1.5,8 3.8,8 6.2,8 8.5,8',
+  "\u2212": '1.5,8 3.8,8 6.2,8 8.5,8',
+  '.': '2,15',
+};
+/* advance per glyph (default 10), and a shift for the narrow 1 so it sits with its neighbours */
+const DOT_ADV = { '.': 4, 1: 7.4 };
+const DOT_SHIFT = { 1: -1.6 };
+
+/**
+ * A figure drawn in dots, with its real text kept for screen readers (and for
+ * anything that reads innerText). `text` defaults to the figure itself.
+ */
+export function dotNumHtml(value, { cls = '', text = '' } = {}) {
+  const chars = [...String(value)].map((c) => (c === '-' ? '−' : c)).filter((c) => DOT_GLYPHS[c]);
+  let x = 0;
+  let k = 0;
+  const dots = chars.map((c) => {
+    const out = DOT_GLYPHS[c].split(' ').map((pt) => {
+      const [cx, cy] = pt.split(',').map(Number);
+      return `<circle cx="${Math.round((cx + x + (DOT_SHIFT[c] ?? 0)) * 10) / 10}" cy="${cy}" r="0.78" style="--i:${k++}"/>`;
+    }).join('');
+    x += (DOT_ADV[c] ?? 10) + 3;
+    return out;
+  }).join('');
+  const w = Math.max(1, x - 3);
+  return `<span class="dnum${cls ? ' ' + cls : ''}"><svg viewBox="-1 -1 ${w + 2} 18" width="${w + 2}" height="18" aria-hidden="true" focusable="false"><g class="dnum-g">${dots}</g></svg><span class="sr-only">${esc(text || String(value))}</span></span>`;
 }
 
 /**

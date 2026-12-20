@@ -515,7 +515,7 @@ try {
 
   await step('topping up with coins buys the story and opens page 5', async () => {
     await r.click('.pw-buy');
-    await r.click('dialog.sheet .pack:nth-child(2)');
+    await r.click('dialog.sheet .pack:nth-child(2)'); await r.click('dialog.sheet [data-act=topup-go]');
     await r.waitForFunction(() => document.querySelector('.folio')?.textContent.includes('Страница 5'), null, { timeout: 5000 });
     await r.waitForFunction(() => document.querySelectorAll('.leaf').length === 1);
     assert.match(await r.locator('.leaf').innerText(), /Это почерк отца/);
@@ -618,7 +618,7 @@ try {
     assert.match(await r.locator('.wal-row').first().innerText(), /Ночной трамвай[\s\S]*История целиком[\s\S]*25/);
     assert.match(await r.locator('.wal-card').innerText(), /Оплата в тестовом режиме/);
     await r.click('[data-act=topup]');
-    await r.click('dialog.sheet .pack:first-child');
+    await r.click('dialog.sheet .pack:first-child'); await r.click('dialog.sheet [data-act=topup-go]');
     await r.waitForFunction((b) => JSON.parse(localStorage.getItem('pagelark:wallet')).balance === b + 50, balance);
   });
 
