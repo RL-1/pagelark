@@ -30,15 +30,17 @@ npm test             # unit tests: chapters and the migration from the flat shap
                      # locking, the wallet and unlocks, progress, catalog (status,
                      # collections, similar stories), page format, site build, publish
                      # diff/commit against the mock, i18n, backups
-npm run e2e          # real browser: read free pages, hit the paywall, top up, unlock a
-                     # chapter, buy a story whole, the wallet and the library tabs;
-                     # one-story site: the whole-story shelf and the drawn placeholder cover;
+npm run e2e          # real browser: tab bar, carousel, catalog chips and the filter sheet,
+                     # read free pages, hit the paywall, top up, unlock a chapter, buy a
+                     # story whole, the wallet, profile and library tabs, reading settings,
+                     # languages, theme, 360 and desktop; one-story site: the single slide
+                     # and the drawn placeholder cover;
                      # admin: create a story, split a flat story into chapters, rename,
                      # reorder and price them, move a page, curate collections, publish
-npm run screens      # screenshots (empty, one to four stories and the fixture library; chapters, the
-                     # wallet and the library; the workshop in both themes and both
-                     # languages; 390/360/1280) into
-                     # ~/Downloads/claude-2026-12-20/pagelark-v7/after (or a given folder)
+npm run screens      # screenshots (390 dark, 390 light, sepia, 360, 1280; the full library,
+                     # two and three stories, one story and an empty site; every screen
+                     # and every sheet) into
+                     # ~/Downloads/claude-2026-12-20/pagelark-v8 (or a given folder)
 ```
 
 The browser tests use `playwright-core` with an already installed Chromium. If none is found, set `PLAYWRIGHT_CHROMIUM=/path/to/chrome` or run `npx playwright install chromium`.
@@ -46,13 +48,15 @@ The browser tests use `playwright-core` with an already installed Chromium. If n
 ## What is where
 
 ```
-index.html            reader (home shelves, catalog with filters, title page, reader, paywall, library)
+index.html            reader app (tabs: home, search, library, profile; story page, reader, paywall, wallet)
 admin/index.html      the workshop (admin)
 css/                  app.css (the reader app), base.css + admin.css (the admin)
 js/core/              shared logic without DOM: chapters, paywall, wallet, progress, payments,
                       catalog, page text format, site build, publish (GitHub Git Data API),
                       zip, i18n
-js/reader/app.js      reader UI
+js/reader/app.js      reader UI; js/reader/sheet.js: bottom sheets
+assets/app.svg        the reader's icon sprite (the admin keeps assets/icons.svg)
+manifest.webmanifest  install metadata and icons (assets/app-icon-*)
 js/admin/             admin UI, IndexedDB storage, image compression
 data/catalog.json     published catalog (written by the admin)
 data/stories/*.json   one file per published story
