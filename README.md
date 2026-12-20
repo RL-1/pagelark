@@ -38,7 +38,7 @@ npm run e2e          # real browser: read free pages, hit the paywall, top up, u
 npm run screens      # screenshots (empty, one to four stories and the fixture library; chapters, the
                      # wallet and the library; the workshop in both themes and both
                      # languages; 390/360/1280) into
-                     # ~/Downloads/claude-2026-12-20/pagelark-v6 (or a given folder)
+                     # ~/Downloads/claude-2026-12-20/pagelark-v7/after (or a given folder)
 ```
 
 The browser tests use `playwright-core` with an already installed Chromium. If none is found, set `PLAYWRIGHT_CHROMIUM=/path/to/chrome` or run `npx playwright install chromium`.

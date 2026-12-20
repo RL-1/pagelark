@@ -1,22 +1,32 @@
 ---
 name: Pagelark
-description: Ink and gauge — a near-black reading catalog of big calm cards, pill buttons and a dot gauge that counts pages; white-on-black carries every action, Ember marks only money and the lock.
+description: Ink, light and dots — a deep-black reading catalog where each screen has one lit object (a cover in its own glow, a balance or a price in dot numerals), the dot field and the dot gauge carry the brand, Lumen (indigo) is the only light and Ember marks only money and the lock.
 colors:
-  bg: "#09090a"
-  bg-raise: "#101012"
-  surface: "#161618"
-  surface-2: "#202023"
-  surface-3: "#2a2a2e"
+  bg: "#050506"
+  bg-raise: "#0f0f11"
+  surface: "#121214"
+  surface-2: "#1d1d20"
+  surface-3: "#28282c"
   line: "rgba(255, 255, 255, 0.07)"
-  line-2: "rgba(255, 255, 255, 0.16)"
-  text: "#f4f3f1"
-  muted: "#a3a1a0"
-  faint: "#767475"
-  pale: "#f3f1ed"
-  pale-ink: "#121214"
-  pale-muted: "#5d5b58"
-  pale-line: "rgba(18, 18, 20, 0.14)"
-  solid: "#f4f3f1"
+  line-2: "rgba(255, 255, 255, 0.15)"
+  text: "#f5f4f2"
+  muted: "#a3a2a8"
+  faint: "#737278"
+  dot: "rgba(255, 255, 255, 0.11)"
+  vault: "#0a0914"
+  vault-ink: "#f5f4f2"
+  vault-muted: "#aeaacb"
+  vault-line: "rgba(196, 188, 255, 0.17)"
+  vault-glow: "rgb(104, 86, 255)"
+  lumen: "#6a5bff"
+  lumen-top: "#8577ff"
+  lumen-bottom: "#4c3be6"
+  lumen-ink: "#ffffff"
+  lumen-shade: "rgb(18, 8, 90)"
+  light-lumen: "#5443f0"
+  sepia-lumen: "#4b3fcf"
+  sepia-vault: "#17110b"
+  solid: "#f5f4f2"
   solid-ink: "#0b0b0c"
   solid-hover: "#ffffff"
   ember: "#ff7a3d"
@@ -26,23 +36,20 @@ colors:
   light-danger: "#a3241a"
   sepia-danger: "#99281c"
   scrim: "rgba(8, 8, 9, 0.74)"
-  focus: "#7fb4ff"
-  page: "#0f0f10"
+  focus: "#8fb8ff"
+  page: "#0b0b0c"
   page-ink: "#e8e6e3"
   page-muted: "#98969a"
   chip-ink: "#f4f2ef"
   black: "#000"
   shadow-ink: "rgba(0, 0, 0, 0.5)"
-  light-bg: "#edebe7"
-  light-surface: "#f8f7f4"
+  light-bg: "#f1efeb"
+  light-surface: "#faf9f6"
   light-surface-2: "#e3e1db"
   light-surface-3: "#d8d5ce"
   light-text: "#16161a"
   light-muted: "#56545a"
   light-faint: "#7c7980"
-  light-pale: "#16161a"
-  light-pale-ink: "#f6f5f2"
-  light-pale-muted: "#a7a5a4"
   light-ember: "#d9490d"
   light-ember-text: "#a93806"
   light-page: "#fbfaf7"
@@ -56,9 +63,6 @@ colors:
   sepia-text: "#231a0f"
   sepia-muted: "#5e4f3b"
   sepia-faint: "#83735c"
-  sepia-pale: "#231a0f"
-  sepia-pale-ink: "#f6efe1"
-  sepia-pale-muted: "#b2a48e"
   sepia-ember: "#c24a10"
   sepia-ember-text: "#973808"
   sepia-page: "#f3e7cf"
@@ -66,6 +70,32 @@ colors:
   sepia-page-muted: "#6b5842"
   spot: "#c4583a"
 typography:
+  lead:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "clamp(29px, 8vw, 38px) / 60px from 760px"
+    fontWeight: 500
+    letterSpacing: "-0.04em"
+  lead-italic:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "clamp(29px, 8vw, 38px) / 60px from 760px"
+    fontWeight: 300
+    fontStyle: italic
+  stage-title:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "29px / 46px from 760px (story page 30px / 50px)"
+    fontWeight: 500
+    letterSpacing: "-0.02em"
+  trio-value:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "23px / 28px from 760px (a word: 17px)"
+    fontWeight: 500
+    letterSpacing: "-0.03em"
+  trio-label:
+    fontFamily: "Onest, -apple-system, sans-serif"
+    fontSize: "12.5px"
+    fontWeight: 400
+  dot-numeral:
+    note: "figures drawn as dots (dotNumHtml), height set by --dn: 44-52px catalog count, 54-64px paywall price, 72px top-up, 76px chapter card, 84px wallet balance; the unit beside them in Onest 400 15px, muted"
   display:
     fontFamily: "Onest, -apple-system, sans-serif"
     fontSize: "32px"
@@ -246,6 +276,9 @@ rounded:
   sm: "10px"
   field: "14px"
   cover: "14px"
+  lit: "18px"
+  group: "24px"
+  vault: "34px"
   md: "16px"
   lg: "22px"
   xl: "28px"
@@ -287,10 +320,30 @@ components:
     backgroundColor: "{colors.scrim}"
     textColor: "{colors.chip-ink}"
     rounded: "{rounded.pill}"
-  pale-card:
-    backgroundColor: "{colors.pale}"
-    textColor: "{colors.pale-ink}"
-    rounded: "{rounded.xl}"
+  vault:
+    backgroundColor: "{colors.vault}"
+    textColor: "{colors.vault-ink}"
+    rounded: "{rounded.vault}"
+    note: "dark in every theme; inner light of vault-glow rising from the top edge and the sides; the paywall, the deal card, the paid boundary strip and the top-up sheet"
+  button-lumen:
+    background: "linear-gradient({colors.lumen-top}, {colors.lumen-bottom})"
+    textColor: "{colors.lumen-ink}"
+    rounded: "{rounded.pill}"
+    height: "58px"
+    note: "the one luminous button, only where money is spent: buy / unlock on the paywall, top up in the wallet and the sheet"
+  button-orb:
+    note: "a pill with a 46px round light at its far end holding the action's glyph (↗ read, unlock, plus); white on a lumen or vault pill, ink on a solid pill"
+  lit-cover:
+    rounded: "{rounded.lit}"
+    note: "the cover floating over a glow made from its own picture (blurred) and spot colour; a sheen from the upper left; the glow breathes over 7s"
+  dot-field:
+    note: "radial-gradient dots 0.85px every 13px in {colors.dot}, masked to fade out; behind heroes only, never behind reading text"
+  trio:
+    note: "three figures, value over label, centred on a phone and left-aligned from 760px"
+  group-list:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.group}"
+    note: "one card of rows, hairlines that start after the round icon; the wallet history, the library shelves, the top-up packs, the footer band on a phone"
   field:
     backgroundColor: "{colors.surface}"
     border: "inset 1px {colors.line}"
@@ -321,53 +374,60 @@ components:
     backgroundColor: "{colors.surface-2}"
     rounded: "{rounded.pill}"
     note: "30px circle; the chapter being read inverts to solid"
-  wallet-card:
-    backgroundColor: "{colors.surface}"
-    rounded: "{rounded.xl}"
-    note: "balance as numeral-lg plus the coin glyph in Ember"
+  wallet-hero:
+    note: "no card: the balance as an 84px dot numeral over a soft vault-glow light and the dot field, the coin glyph in Ember and the unit beside it"
   coin-pack:
-    border: "1px {colors.pale-line}"
-    rounded: "{rounded.lg}"
-    height: "72px"
-    note: "inside the pale top-up sheet only"
+    height: "76px"
+    note: "a row of the grouped list in the vault sheet: a white circle with the coin, the amount, the balance after it, a radio"
 ---
 
 # Design System: Pagelark
 
 ## Overview
 
-**North star: "Ink and gauge."** Pagelark is a near-black reading catalog. The ground is almost black, cards sit one tone above it, and nothing is boxed in by a border: rank comes from tone and from space. Radii are very large (22–28px on cards, full pills on every button), padding is generous, and the illustrated covers are the only loud colour on the screen.
+**North star: "Ink, light and dots."** (v7, evolved from "Ink and gauge".) Pagelark is a deep-black reading catalog. The ground is almost pure black, and each screen has **one lit object**: a cover floating in a glow taken from itself, a balance or a price drawn in dots, the vault where money happens. Everything else is quiet — calm cards one tone above the ground, no borders, generous air, full pills — and depth comes from light and tone, not from outlines.
 
-Three ideas carry the identity.
+Four ideas carry the identity.
 
-- **Contrast is the system.** The main action is a solid pill in the ground's opposite: near-white on dark, near-black in the light and sepia themes. Calm actions are outlined pills. There is no coloured button anywhere.
-- **The dot gauge.** Rows of dots count pages — filled = free or already read, hollow = still ahead, hatched = behind the paywall — and, on a serial, chapters: filled = open, hatched = still locked. It appears on every cover card, on the story page, in the reader's bottom bar, on the paywall and in the library. It is the one mark that makes the product's own rule — the beginning is free — visible at a glance, at any size, without a number having to be read.
-- **One accent, Ember** (`#ff7a3d`), spent only on money and the locked boundary: the price glyph, the lock, the hatched dots, the test-mode dot and the lock on locked page rows. Nowhere else. The coral that used to mark every button, badge and chip is gone.
+- **The dot is the brand.** The dot gauge counts pages (filled = free or read, hollow = still ahead, hatched = behind the paywall; on a serial, chapters). The **dot field** — a fine 13px matrix of dots — stands behind the hero of a screen and fades out at its edges, never behind reading text. The **dot numerals** draw the big figures (the wallet balance, the top-up amount, the paywall price, the catalog count, the chapter number in the reader) the way the gauge draws pages.
+- **Light instead of boxes.** The featured story on the home page and the story page hero are not cards: the cover stands in the open, lit from the upper left, over a soft blurred glow of its own colours that breathes slowly. The vault (below) is lit from its edges.
+- **One light, Lumen.** An indigo-violet (`#6a5bff`) is the only luminous colour: the vault's inner glow, the halo of dot numerals on dark, and the one luminous button where money is spent. Nothing else is violet.
+- **Ember marks money.** `#ff7a3d`, spent only on money's marks: the coin glyph, the lock, the hatched paid dots, the test-mode dot. Never on a button, a glow or a background.
 
-Each story still owns a spot colour (`--spot`, set by the admin). It colours only that story's drop cap and scene breaks in the reader, and the placeholder cover when a story has no art.
+The main action that is not about money stays the solid pill in the ground's opposite (near-white on dark), with a round light at its end holding the ↗ glyph — the Astra-style white CTA. Calm actions are outlined pills.
+
+Each story still owns a spot colour (`--spot`, set by the admin). It colours that story's drop cap and scene breaks in the reader, the placeholder cover when a story has no art, and now the glow behind its lit cover.
 
 One more colour exists and lives only in the workshop: `--danger`, for a problem that blocks publishing and for the control that destroys something. It never appears on the reader.
 
+### The accent decision (v7)
+
+The owner's references (a dot-matrix breathing test with an indigo-glowing bottom panel; a payment screen with one vivid glossy button; a black card-in-light screen with one white button) asked for at most one luminous accent. Two options were weighed: make Ember the glow, or add an indigo light and keep Ember for money only. Ember as a glow turned the vault into a warning — orange light reads as heat or alarm, not as a calm threshold — and it would have stopped Ember meaning "money" in particular. So **Lumen is light and Ember is money**, with strict roles: Lumen never marks a price, Ember never lights anything. The covers stay the only loud colour on a shelf; violet appears on a screen only in the vault, behind a dot figure, or on the one luminous button.
+
 ## Colours
 
-Dark is the default for everyone (no `prefers-color-scheme` guessing); light and sepia are a choice in the language and theme menu or in the reader settings. All three themes share the structure below; only the values change.
+Dark is the default for everyone (no `prefers-color-scheme` guessing) and is the showcase; light and sepia are a choice in the language and theme menu or in the reader settings. All three themes share the structure below; only the values change.
 
-- **Ground**: `bg` for the page and the blurred top bar, `surface` for calm cards (the filter panel, the deal card, the footer band), `surface-2` and `surface-3` for chips, fields and hover.
+- **Ground**: `bg` (#050506, near pure black) for the page and the blurred top bar, `surface` for calm cards and grouped lists, `surface-2` and `surface-3` for chips, fields, icon wells and hover.
 - **Text**: `text`, `muted` for secondary text (≥4.5:1 on `bg` in every theme), `faint` only for locked rows.
-- **Pale**: the one card that goes the other way. On the dark theme it is near-white (`pale` / `pale-ink`); in light and sepia it flips to near-black. It is used in exactly three places, all of them the same moment in the product: **the paywall card, the paid-part gate in the pages list, and the test-purchase sheet.** Pale means "this is the threshold where money happens". Anything inside a pale card carries `.on-pale`, which inverts buttons, links and the test tag.
-- **Solid**: the primary pill — `solid` / `solid-ink`, the ground's opposite in each theme.
-- **Ember**: money and the lock, never decoration. `ember-text` is the variant that passes 4.5:1 for small text in each theme.
+- **Dot**: `--dot-c`, the colour of the dot field (white at 11% on dark, ink at 12–14% in light and sepia).
+- **Vault**: the lit panel where money happens — `vault` / `vault-ink` / `vault-muted` / `vault-line`, lit by `--vault-glow` (an rgb triple, used at several strengths). **Dark in every theme** (warm ink in sepia), the way the pale card used to flip: on a light page it is the one dark panel, on a dark page the one lit one. Used in exactly four places, all the same moment: **the paywall, the deal card on the story page, the paid-part strip in the pages list, and the test top-up sheet.** Anything inside carries `.on-vault`, which recolours buttons, links, legends and the test tag.
+- **Lumen**: `lumen-top` → `lumen-bottom` for the luminous button, `lumen` for the selected radio, `lumen-shade` for its inner shadow. Indigo in every theme (a deeper ink-blue in sepia).
+- **Solid**: the primary pill — `solid` / `solid-ink`, the ground's opposite in each theme. Inside the vault it is `vault-ink`.
+- **Ember**: money's mark, never decoration. `ember-text` is the variant that passes 4.5:1 for small text in each theme (a lighter #ff9a5e inside the vault).
 - **Scrim**: the near-black pill behind the type badge on cover art, the same in every theme, so badges stay legible on any cover.
 - **Reading page**: `page` / `page-ink`, picked in the reader settings (night, white or sepia paper). The workshop's writing area uses the same pair, so the owner types on the paper the reader will read.
 
 ## Typography
 
-One geometric sans for the interface, one serif for reading, and nothing else.
+One geometric sans for the interface, one serif for reading, and nothing else. Headlines got larger and calmer in v7: weight 500 instead of 600, tracking no tighter than −0.04em, more air above them.
 
-- **Onest**, tight: the wordmark, headings, card titles, numerals, labels and buttons. Tracking runs from −0.011em on body text to −0.05em on the big numerals; the bigger the type, the tighter it sets.
-- **Literata**: story text, story titles, blurbs, the paywall and end headings — and, in **light 300 italic**, the second line of a headline.
-- **The headline pattern** is one bold sans line over one lighter italic serif line (`.lead-a` / `.lead-b`). It is used twice in the whole product: the home masthead and the empty shelf. It is not a general heading style.
-- **Numbers lead.** A quantity is set as a large tabular numeral with a small unit beside it (`.num` + `.num-unit`): the catalog count, the page count and the price on the story page, and the price on the paywall. 26–56px, proportional lining figures: a big numeral stands alone, never in a column, and tabular figures would set «11» as two islands. Tabular figures stay where numbers do line up — folios, counts in tabs, wallet history.
+- **Onest**: the wordmark, headings (500), card titles, labels and buttons (600), secondary text in 400. Onest ships here at 400–700, so "thin" secondary text is 400 in `muted`, smaller, never a lighter weight.
+- **Literata**: story text, story titles (500 on the lit stage and the story page), blurbs, the paywall and end headings — and, in **light 300 italic**, the second line of a headline and the author line.
+- **The headline pattern** is one calm sans line over one light italic serif line (`.lead-a` / `.lead-b`), 29–38px on a phone and 60px from 760px. It is used twice: the home masthead (centred on a phone) and the empty shelf.
+- **Dot numerals** (`dotNumHtml` in `js/ui.js`, `.dnum`) for the hero figures: dot centres precomputed per glyph on a 10 × 16 box at an even step along a single stroke, so strokes that meet share a dot; drawn as an `aria-hidden` svg with the figure's real text in an `.sr-only` span beside it (screen readers and `innerText` read "39 монет"). Size is `--dn` (44–84px). On dark and in the vault they carry a faint Lumen halo, and their dots light up one after another on first paint. The unit sits beside them small and dimmed (`.dfig-unit`, Onest 400 15px), the way the reference dims ".00".
+- **The trio** (`.trio`): three figures, value over a small grey label — chapters or free pages, length, price (or a word: «Бесплатно», «Куплено»). 23px / 28px values, 12.5px labels.
+- **Numbers lead** elsewhere as before (`.num` + `.num-unit`, now weight 500): tabular figures stay where numbers line up — folios, counts in tabs, wallet history.
 
 **The Reader Owns the Size Rule.** Reading text size comes only from the reader's setting. Nothing on the page may fix it.
 
@@ -382,11 +442,11 @@ One geometric sans for the interface, one serif for reading, and nothing else.
 | story page, `.meter-lg` (max 18) | free pages, or all of them when bought | paid pages |
 | reader bottom bar (max 20) | pages read | paid pages, while unbought |
 | library row (max 14) | pages read | paid pages, while unbought |
-| paywall, `.meter-lg` | free pages | pages behind the lock |
+| paywall, `.meter-lg` in the vault | free pages | pages behind the lock |
 | chapter paywall and a serial's deal card, `.meter-lg` | open chapters | locked chapters |
 | continue-reading card (max 16) | pages read | paid pages, while unbought |
 
-A gauge is always paired with words (`.gauge-legend`: "4 бесплатно" on the left, "8 платных" in Ember on the right), and the dots themselves are `aria-hidden`.
+A gauge is always paired with words (`.gauge-legend`: "4 бесплатно" on the left, "8 платных" in Ember on the right), and the dots themselves are `aria-hidden`. In the vault the legend sits **above** the dots, in the panel's two upper corners, like a meter's readings; on the lit stage it is centred under them on a phone. The large gauge is lit: filled dots carry a small highlight and, on dark, a soft glow of their own, and they fill along the row on first paint (34ms apart). On a cover card, hovering runs a small wave along the free dots.
 
 ## Layout
 
@@ -394,50 +454,54 @@ A gauge is always paired with words (`.gauge-legend`: "4 бесплатно" on 
 - **Top bar** (sticky, blurred `bg`): mark and wordmark, Catalog, search, «Мои покупки», language pill. Below 760px the links become 44px icon buttons and search becomes an icon that opens the catalog with its field focused.
 - **Home** has a hierarchy, not a wall of equal shelves (`homeLayout` in `js/core/catalog.js`):
   1. the masthead (the two-line headline);
-  2. **the spot** — the one moment of emphasis. It is the story this reader was last reading (under «Продолжить чтение», with the others in progress as compact cards beneath), else the first story of the first collection (under that collection's own name and line, with the rest of the collection as a strip beneath), else the first Popular story, else the first on the shelf. A `surface` card, not a pale one — nothing is paid here — with the cover's own colour blurred in from behind, the cover at 128px (168 from 560px, 256 from 760px), the title in Literata, one meta line, three lines of blurb, the gauge and two pills;
+  2. **the spot** — the one moment of emphasis. It is the story this reader was last reading (under «Продолжить чтение», with the others in progress as compact cards beneath), else the first story of the first collection (under that collection's own name and line, with the rest of the collection as a strip beneath), else the first Popular story, else the first on the shelf. It is a **lit stage**, not a card: no box at all, a dot field fading out behind the top, and the cover floating in the middle with its own colours blurred into a glow behind it (208px on a phone, centred; 300px on the left from 760px). Under it the title in Literata, the author in light italic, one meta line, the **trio** (three figures with small labels), three lines of blurb, the gauge and the solid pill with its round arrow;
   3. **at most four cover strips** — collections, Popular, New, Updated, in that order of priority. A story never sits in two consecutive rows (the spot counts as one) and appears at most twice on the page; a row left with fewer than two stories is dropped;
   4. **Жанры**: one small tile per genre (name, count, a fan of two or three covers) into the filtered catalog, then «Все истории». Shown only when there are two genres and one of them holds two stories; an odd last tile takes the whole row on a phone.
 
   One to three stories still get the debut shelf; an empty catalog the drawn shelf. Cards are 152px (196px for Popular and collections, 186/248 from 760px); rows sit 38–56px apart. No invented numbers anywhere.
 - **Catalog**: the title, then the count as a big numeral beside the sort pill; two columns on phones, three from 560px, an auto-fill grid of ≥196px cards next to a 300px sticky filter card from 900px. On phones the filters fold into a «Фильтры» disclosure with a count of active filters.
-- **Story page**: a blurred cover backdrop; on a phone the cover (128px) and the title beside it, set on the cover's foot like a title page, with the author in light italic serif and, when it has grown, one quiet «Обновлено» line; then the pill tags (type, в процессе / завершено, genre, language) as one row under both, never a ragged stack in the narrow column. From 760px the cover (250px) stands on the left and the title, the tags and the deal card stack beside it. Below — and beside the cover on wide screens — the **deal card**: the chapter count, page count and price as numerals, the free/paid gauge, then the solid Read pill and the outlined Buy pill with the test-mode tag. Then pill tabs «Описание» / «Главы» (or «Страницы» for a story with none), and under the panels a «Похожие истории» strip.
+- **Story page**: a blurred cover backdrop with the dot field fading over it. On a phone everything is centred like a title page: the lit cover (196px) floating on its glow, the title in Literata, the author in light italic serif and, when it has grown, one quiet «Обновлено» line, then the pill tags (type, в процессе / завершено, genre, language) in one row, then the trio — chapters, pages and price for a serial; pages, free pages and price for a flat paid story; one word for a free or owned one. From 760px the cover (300px) stands on the left and the title, the tags, the trio and the deal stack beside it, left-aligned. The **deal** is the vault (max 560px): the gauge with its legend in the corners above it, the solid Read pill with its round arrow, the outlined Buy pill, the test-mode tag and the restart link. Then pill tabs «Описание» / «Главы» (or «Страницы» for a story with none), and under the panels a «Похожие истории» strip.
 - **Reader**: a fixed full-screen page between two quiet bars; the bottom bar carries the progress gauge and the folio.
 
 ## Components
 
 - **Placeholder cover**: a story with no art still gets a deliberate cover — its own spot colour graded from 88% to 34% black, the house dot field over the top two thirds, the initials in Literata (one letter per word, two at most; a title of three characters or fewer is kept whole) and the lark mark at the foot. Everything inside is sized in container units (`cqw`), so one piece of markup serves a 34px list thumb and a 250px cover; under 72px the mark drops out and the letters grow. It is used by the reader and by the workshop.
 - **Cover card**: 2:3 cover, 14px radius, soft offset shadow; the type badge is a scrim pill at the top left; a 3px white progress line along the bottom when the reader has started it. Below the cover, three things and no more: **the title leads** (15px, two lines at most), then the free gauge as the signature, then **one meta line** — the gauge's word («4 бесплатно», «Бесплатно», «Куплено») in `text`, then the genre in `muted`, and the story's language only when it is not the interface's. Status sits on the cover as a scrim chip only when the story is finished; when it was updated, how long it is and what it costs are told on the story page.
-- **Buttons**: 54px, full pill. `btn-accent` is solid (the ground's opposite), `btn-quiet` is a 1px outline, and inside `.on-pale` both invert. A link that goes somewhere carries the ↗ glyph (`arrow-out`). Press shrinks to 0.975.
+- **Buttons**: 54px, full pill. `btn-accent` is solid (the ground's opposite), `btn-quiet` is a 1px outline, and inside `.on-vault` both take the vault's colours. `btn-orb` is the primary action at 58px with a 46px round icon well at its right end (the 4.png pattern): a solid pill carries a ground-coloured orb, `btn-lumen` — the one luminous button, a Lumen gradient with an inner top highlight and a soft Lumen glow under it — carries a white orb. There is **one luminous button per screen at most**, and only where money moves: Buy on the paywall, the top-up confirmation, «Пополнить» in the wallet. A link that goes somewhere carries the ↗ glyph (`arrow-out`). Press shrinks to 0.975.
 - **Chips and tags**: 38px pills for filters (selected = solid), 32px `pilltag` for genres, languages and story tags.
-- **Paywall**: a pale card inside the reading page — the dimmed cover with an Ember lock, the heading, the sentence, the gauge, the price as a big numeral, the solid Buy pill, the test-mode tag and its note. After a test purchase the shackle lifts, the cover brightens and the lock fades, then the page turns. This is the one authored motion moment.
+- **Paywall**: the vault inside the reading page — a dot field fading from the top, the dimmed cover with an Ember lock, the heading, the sentence, the price as a dot-matrix numeral with its coin, the balance, the gauge with its legend in the corners, then the bottom row from 4.png: a 58px round back button (an icon with an `aria-label`) beside the Lumen Buy pill with its unlock orb, the outlined whole-story pill when there is one, the note and the test-mode tag. After a test purchase the shackle lifts, the cover brightens and the lock fades, then the page turns. This is the one authored motion moment.
 - **Test-mode tag**: an outlined pill with an Ember dot, shown wherever money is involved — the deal card (when the story is paid and unbought), the paywalls, the top-up sheet, the wallet and the purchases list — and nowhere else. The footer says it in words in its band («Тестовая оплата — деньги не списываются»), so it carries no second tag.
-- **Footer band**: four icon + two-line items in one `surface` card (free start, test payments, three languages, three themes), then the mark and one sentence.
-- **Debut shelf**: a catalog of three stories or fewer does not use shelf strips — a strip holding one card reads as a mistake. Each story gets a `surface` card at `xl`: the cover at 124px (190px from 760px), the title in Literata, the author, three lines of blurb, pill tags, the free/paid gauge and the two pills. This is the shape the live site is in today.
-- **Empty shelf**: a line drawing of a shelf with three dashed outlines and the lark mark, the bold headline and one sentence. No buttons, and never a link to the admin.
+- **Footer band**: four items (free start, test payments, three languages, three themes), each an icon in a round well and two lines; on a phone they are one grouped list with hairlines between rows, from 560px a row of four. Then the mark and one sentence.
+- **Debut shelf**: a catalog of three stories or fewer does not use shelf strips — a strip holding one card reads as a mistake. Each story is its own lit stage, exactly like the spot: the floating cover on its glow, the title in Literata, the author, the pill tags, the trio, three lines of blurb, the gauge and the solid pill with its orb. Stages are 64px apart with one hairline between them. This is the shape the live site is in today.
+- **Empty shelf**: the dot field behind, a line drawing of a shelf with three dashed outlines and the lark mark, the headline and one sentence. No buttons, and never a link to the admin.
 
 ## Chapters, coins and the library
 
 The serial structure got no new visual vocabulary: it is the same tones, pills and gauge, counting one level up.
 
-- **Chapter row** (`.chrow`): a `surface` card at `lg`, 68px, built as a disclosure. The number sits in a 30px circle (`surface-2`; solid for the chapter being read), then the title, then one meta line — pages, then either «Бесплатно», «Открыта» with the unlock glyph, or the lock and the price in Ember. A read chapter shows a check, the current one a `surface-3` pill reading «Читаете». Opening it reveals that chapter's flat page list, unchanged, and one outlined pill into the reader. **Locked rows are not pale**: one pale card per screen still holds, so a single `.pgate` strip stands before the first locked chapter and carries the whole-story price.
-- **Chapter card in the reader** (`.chcard`): the quiet leaf between two chapters. The chapter number as a 56px numeral with its unit, the title in Literata under it, the page count, and a 48px rule. The story's own opening page keeps the mark and the title, with the first chapter's name under it, so the card never appears twice in a row.
-- **Chapter paywall**: the same pale card as the page paywall, counting chapters instead of pages. Chapter number and title, the price as a numeral, then the balance line — «На счету: N», and in Ember «Не хватает N» when it is short — then the solid «Разблокировать главу», the outlined «Купить историю целиком» with its price, and the bundle line only when the bundle really is cheaper.
-- **Wallet** (`.wal-card`): a `surface` card with the balance as a 50px numeral and the coin glyph in Ember, the solid «Пополнить (тест)» pill and the test-mode tag, then the history as plain rows with ± amounts. It is **not** pale: the wallet is not the threshold, it is the purse.
-- **Top-up sheet**: the one place money could enter, so it is pale. Three coin packs as 72px outlined buttons, each a numeral plus the coin glyph. **No money price is shown anywhere**, because the site has none to quote.
-- **Library**: four pill tabs — Читаю, Прочитано, Куплено, Кошелёк — each with its count, scrolling sideways edge to edge on a narrow phone rather than wrapping. A shelf row on a phone puts its way on («Продолжить со стр. 4») as a small pill under the gauge, not as a two-line column squeezed against the edge.
+- **Chapter row** (`.chrow`): a `surface` card at `lg`, 68px, built as a disclosure. The number sits in a 30px circle (`surface-2`; solid for the chapter being read), then the title, then one meta line — pages, then either «Бесплатно», «Открыта» with the unlock glyph, or the lock and the price in Ember. A read chapter shows a check, the current one a `surface-3` pill reading «Читаете». Opening it reveals that chapter's flat page list, unchanged, and one outlined pill into the reader. **Locked rows are not vaults**: one vault per screen still holds, so a single `.pgate` strip — a slim vault with an Ember lock in a glowing circle — stands before the first locked chapter and carries the whole-story price.
+- **Chapter card in the reader** (`.chcard`): the quiet leaf between two chapters. The chapter number as a dot-matrix numeral with its unit, the title in Literata under it, the page count, and a 48px rule. The story's own opening page keeps the mark and the title, with the first chapter's name under it, so the card never appears twice in a row.
+- **Chapter paywall**: the same vault as the page paywall, counting chapters instead of pages. Chapter number and title, the price as a dot numeral, then the balance line — «На счету: N», and in Ember «Не хватает N» when it is short — then the round back button and the Lumen «Разблокировать главу», the outlined «Купить историю целиком» with its price, and the bundle line only when the bundle really is cheaper.
+- **Wallet** (`.wal-card`), after 5.png: no box — a dot field behind, a small label, the balance as an 84px dot-matrix numeral centred with the coin unit dimmed beside it, the test-mode tag and one note. The Lumen «Пополнить» pill with its orb sits under it; on a phone it is **pinned to the bottom of the screen** over a fade of the ground, so the purse is always one thumb away. The history is a grouped list: one `surface` card at 24px radius, rows divided by hairlines, each with a round icon well (plus for a top-up, the chapter number for a chapter, the pages glyph for a story), a title, a secondary line and the ± amount. From 900px the hero and the history sit side by side. It is not a vault: the wallet is the purse, not the threshold.
+- **Top-up sheet**: the one place money could enter, so it is a vault sheet, laid out like 5.png. A round back button, then the amount you are about to add as a huge centred dot numeral (it changes as you pick), the test-mode tag and one sentence; then the packs as a **grouped radio list** — a coin in a round well, the amount, «На счету станет N» as the secondary line, a radio on the right — and one Lumen confirmation pinned to the bottom of the sheet. Picking a pack does nothing on its own; the pinned pill confirms. **No money price is shown anywhere**, because the site has none to quote.
+- **Library**: four pill tabs — Читаю, Прочитано, Куплено, Кошелёк — each with its count, scrolling sideways edge to edge on a narrow phone rather than wrapping. A shelf is one grouped card with hairlines between its rows. A row on a phone puts its way on («Продолжить со стр. 4») as a small pill under the gauge, not as a two-line column squeezed against the edge.
 
 ## Depth and motion
 
-Covers and pale cards carry a soft offset shadow; popovers and sheets a larger one. Everything else is flat — no glass used as decoration, no coloured halos. Motion is short and ease-out: page turns slide 28–36px, sheets rise 44px, popovers drop 6px, covers scale 1.04 on hover over 700ms, the unlock lifts the shackle. Reduced motion turns all of it off.
+Depth is **light, not boxes**. A lit cover floats on a blur of its own colours (the cover image itself, blurred 34px and saturated, over a radial spot of the story's colour), with a thin sheen across the card; the glow breathes slowly (9s) and is lighter on the light and sepia grounds. The vault is lit from its edges by `--vault-glow`. Popovers and sheets carry a larger shadow. Everything else is flat — no glass used as decoration, and no glow that is not either a cover's own colour or the vault's Lumen.
+
+Motion is short and ease-out: page turns slide 28–36px, sheets rise 44px, popovers drop 6px, covers scale 1.04 on hover over 700ms, the unlock lifts the shackle. The gauge's dots fill left to right (34ms apart) when it appears, a dot numeral's points come on in a quick stagger, and hovering a card ripples its gauge. Reduced motion collapses every animation to its end state and stops the breathing.
 
 ## Do and don't
 
 - **Do** keep Ember for money and the lock, and nothing else. If a new element wants colour, it wants weight or space instead.
-- **Do** use the pale card only at the paid threshold. A second pale card on a screen would break what it means.
+- **Do** use the vault only at the money threshold (deal, paywalls, gate strip, top-up sheet). It is the dark, lit panel in every theme; a second one on a screen would break what it means.
 - **Do** pair every gauge with the words that say what it counts.
 - **Do** show the test-mode tag wherever a price appears while payments are test-only.
 - **Do** build shelves only from what the admin set and what this reader did. No view counts, ratings or "trending" claims. A collection reads as editorial because the owner's own name and line are on it.
-- **Do** keep the pale card at the paid threshold only: a locked chapter row is an Ember price on a calm card, never a second pale card.
+- **Do** keep Lumen for light: the one luminous button, the vault's glow, the halo on dot numerals in the dark. It never fills a tag, a link or a heading.
+- **Do** keep the dot field behind heroes only, fading out, and **never behind reading text** — pages, descriptions and chapter lists sit on plain ground.
+- **Do** give every dot numeral its real number in text for screen readers; the dots are `aria-hidden`.
 - **Don't** put a border around a card. Separation is tone and space.
 - **Don't** link to the admin from any reader screen.
 - **Don't** use emoji or Unicode characters as icons; take them from `assets/icons.svg`.
@@ -453,7 +517,7 @@ The workshop is the same world as the reader, at lower volume. It is an **Operat
 - **Chapters.** The rail grew a layer: a chapter row (number in a ring, title, pages, free or paid) with the open chapter's pages nested under it, and the chapter's own settings — title, free/paid switch, price — in a `surface` card above the page editor. A story with no chapters shows one row, «Все страницы», and the button that divides it. A number field never rebuilds the editor on blur, so the click that leaves it is never swallowed.
 - **Collections.** Their own view, reached from the top bar: one `surface` card per collection with its name, its line, and its stories as rows that move and leave by the same arrow and trash buttons as pages.
 - **The page meter.** The dot gauge counts pages in the workshop too, with one more state: a filled dot is a page with text, a **hollow ring is a page with nothing on it**, and hatched is behind the paywall (an empty paid page is an Ember ring). It runs in the story rail, in the publish list, and the same empty-page count appears under the page list and as a warning before publishing — which never blocks it.
-- **Writing.** The page editor writes on the reader's own paper (`page` / `page-ink`) in Literata at the reader's measure (36em), with pill formatting controls above and the word count on the right. The picture slot is a drop zone that also takes a dropped file on the cover. Pages reorder by drag or by the arrow buttons, and the paid boundary shows in the page list as the one **pale** strip — the same meaning it carries on the reader.
+- **Writing.** The page editor writes on the reader's own paper (`page` / `page-ink`) in Literata at the reader's measure (36em), with pill formatting controls above and the word count on the right. The picture slot is a drop zone that also takes a dropped file on the cover. Pages reorder by drag or by the arrow buttons, and the paid boundary shows in the page list as the one **vault** strip — the same meaning it carries on the reader.
 - **Publishing** says plainly what will appear: each published story as a row with its cover, page count and free/paid gauge, then the diff, then the steps. After the commit lands, the card gives the wait («за минуту-две»), the site link and a link straight to each story.
 - **At 390.** The rail and the editor are one pane at a time, with «Все истории» to go back; the top bar keeps the mark, three icon buttons and the Publish pill. Nothing overflows at 360.
-- **Empty states.** No stories at all: the drawn shelf, a line about what the workshop is for, and one solid pill. The rail says the same thing in one sentence.
+- **Empty states.** No stories at all: the dot field and the drawn shelf, a line about what the workshop is for, and one solid pill. The rail says the same thing in one sentence.
