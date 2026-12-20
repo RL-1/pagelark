@@ -187,7 +187,9 @@ input { caret-color: var(--text); }
 .num {
   display: inline-flex; align-items: baseline; gap: 0.28em;
   font: 600 var(--num-size, 46px)/0.92 var(--sans);
-  font-variant-numeric: tabular-nums; letter-spacing: -0.05em;
+  /* A big numeral stands alone, never in a column, so it keeps its own widths:
+     tabular figures set «11» as two islands. */
+  font-variant-numeric: proportional-nums lining-nums; letter-spacing: -0.05em;
 }
 .num-unit {
   font: 500 13px/1.25 var(--sans); letter-spacing: -0.005em;

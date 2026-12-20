@@ -55,7 +55,7 @@ try {
     assert.equal(await e.locator('.card').count(), 0);
     assert.equal(await e.locator('a[href*="admin"]').count(), 0);
     assert.equal(await e.evaluate(() => document.documentElement.dataset.theme), 'dark');
-    assert.match(await e.locator('.foot').innerText(), /Оплата в тестовом режиме/);
+    assert.match(await e.locator('.foot').innerText(), /Тестовая оплата[\s\S]*Деньги не списываются/, 'the footer still says payments are test-only');
   });
 
   await step('empty site: catalog and library say so plainly', async () => {
@@ -389,18 +389,36 @@ try {
   const r = await phone.newPage();
   r.on('pageerror', (err) => errors.push('reader: ' + err.message));
 
-  await step('home: curated collections first, then the shelves built from admin fields', async () => {
+  await step('home: one story in the spot, a few deduped rows, then genres as tiles', async () => {
     await r.goto(FX + '/');
     await r.waitForSelector('.row');
     const rows = await r.locator('.row h2').allInnerTexts();
-    assert.deepEqual(rows.slice(0, 5), ['Читать ночью', 'Можно прочитать целиком', 'Популярное', 'Новинки', 'Обновлённые']);
-    assert.equal(await r.locator('.row-collection').count(), 2);
-    assert.match(await r.locator('.row-collection').first().innerText(), /Выбор редакции/, 'the note the admin wrote');
-    assert.equal(await r.locator('.row-collection').first().locator('.card').count(), 4);
-    assert.ok(rows.includes('Романтика'));
-    assert.equal(await r.locator('.row-popular .card').count(), 6, 'six stories are marked featured');
-    assert.match(await r.locator('.row-new .card').first().innerText(), /Кофе на двоих/, 'newest first');
-    assert.match(await r.locator('.row-popular .card').first().innerText(), /Повесть[\s\S]*4 бесплатно[\s\S]*Последний паром на Сольвику/);
+    assert.deepEqual(rows, ['Читать ночью', 'Можно прочитать целиком', 'Популярное', 'Новинки', 'Жанры']);
+    assert.equal(await r.locator('.spot').count(), 1, 'one moment of emphasis');
+    const spotRow = r.locator('.row-collection').first();
+    assert.match(await spotRow.innerText(), /Выбор редакции/, 'the note the admin wrote');
+    assert.match(await spotRow.locator('.spot').innerText(), /Ночной трамвай до Лебяжьего[\s\S]*3 бесплатно[\s\S]*Читать/);
+    assert.equal(await spotRow.locator('.strip .card').count(), 3, 'the rest of the collection, without the spot story');
+    assert.equal(await r.locator('.row-genre').count(), 0, 'no shelf per genre');
+    assert.equal(await r.locator('.gtile').count(), 5, 'four genres and the whole catalog');
+    assert.match(await r.locator('.gtile').first().innerText(), /Романтика[\s\S]*3 истории/);
+    // A story never sits in two rows in a row, and never more than twice on the page.
+    const slugs = await r.$$eval('.home .row', (secs) => secs.map((sec) => [...sec.querySelectorAll('.spot-title a, .card-link')].map((a) => a.getAttribute('href'))));
+    const count = new Map();
+    for (let i = 0; i < slugs.length; i++) {
+      for (const h of slugs[i]) count.set(h, (count.get(h) || 0) + 1);
+      if (i) for (const h of slugs[i]) assert.ok(!slugs[i - 1].includes(h), `${h} repeats in consecutive rows`);
+    }
+    for (const [h, n] of count) assert.ok(n <= 2, `${h} appears ${n} times`);
+    // The card: title first, then the gauge, then one meta line.
+    assert.match(await r.locator('.row-popular .card').first().innerText(), /Последний паром на Сольвику[\s\S]*4 бесплатно[\s\S]*Романтика/);
+    assert.equal(await r.locator('.card-upd').count(), 0, 'updates are told on the story page');
+    // (a DOM click: the phone emulation's hit test misplaces elements far down a long page)
+    await r.locator('.gtile').nth(1).evaluate((a) => a.click());
+    await r.waitForFunction(() => location.hash.includes('genre=drama') && document.querySelectorAll('#grid .card').length === 3);
+    // leave the catalog unfiltered for the next step
+    await r.goto(FX + '/#/catalog?sort=shelf');
+    await r.goto(FX + '/');
   });
 
   await step('catalog: 11 stories; filters by genre, type, language, free pages and search; sort', async () => {
@@ -477,7 +495,7 @@ try {
     assert.match(await r.locator('[data-act=read]').innerText(), /Продолжить со стр\. 4/);
     await r.goto(FX + '/#/');
     await r.waitForSelector('.row-continue');
-    assert.match(await r.locator('.row-continue').innerText(), /Стр\. 4 из 12/);
+    assert.match(await r.locator('.row-continue .spot').innerText(), /Стр\. 4 из 12[\s\S]*Продолжить со стр\. 4/);
   });
 
   await step('with no coins the paywall offers the test top-up, and cancelling it buys nothing', async () => {

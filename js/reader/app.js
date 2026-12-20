@@ -7,7 +7,7 @@ import { createI18n, detectLang, UI_LANGS } from '../core/i18n.js';
 import { createProgressStore, createPrefs } from '../core/progress.js';
 import { TestPaymentProvider, createPurchaseStore, buyCoins, buyStory, unlockChapter } from '../core/payments.js';
 import { createWallet, createUnlockStore, COIN_PACKS } from '../core/wallet.js';
-import { filterCatalog, sortCatalog, homeRows, facets, wasUpdated, similarStories, completionOf, SORTS, FREE_STEPS, TYPES } from '../core/catalog.js';
+import { filterCatalog, sortCatalog, homeLayout, facets, wasUpdated, similarStories, completionOf, SORTS, FREE_STEPS, TYPES } from '../core/catalog.js';
 import { readerSlots, freePages, isPaidStory, paidPages, clampReadable, pageCount, chapterCount } from '../core/paywall.js';
 import { chaptersOf, chapterUnlocked, chapterOfPage } from '../core/chapters.js';
 import { renderPageText, excerpt } from '../core/format.js';
@@ -130,7 +130,6 @@ function footer() {
     <div class="foot-in">
       <span class="foot-brand">${icon('mark', 'icon-s')}Pagelark</span>
       <p>${esc(t('home.foot'))}</p>
-      <span class="testtag">${esc(t('app.testMode'))}</span>
     </div>
   </div></footer>`;
 }
@@ -274,16 +273,22 @@ function walletCard() {
 
 /* ---------------- cards ---------------- */
 
-/** The gauge under a cover: how much of this story is free, as dots and a word. */
+/** The gauge under a cover: how much of this story is free, as dots. Its word sits in the meta line. */
 function cardGauge(s) {
   const total = pageCount(s);
   const own = owned(s.slug);
+  const free = isPaidStory(s) ? freePages(s) : total;
+  return meterHtml({ total, filled: own ? total : free, locked: own ? 0 : total - free, max: 12 });
+}
+
+/** The word that says what the card's dots count: «4 бесплатно», «Бесплатно» or «Куплено». */
+function freeWord(s) {
+  const own = owned(s.slug);
   const paid = isPaidStory(s);
-  const free = paid ? freePages(s) : total;
-  const label = own ? t('catalog.owned') : paid ? t('card.free', { n: free }) : t('card.allFree');
-  const full = own ? t('catalog.owned') : paid ? t('story.freeLine', { n: free }) : t('card.allFree');
-  const meter = meterHtml({ total, filled: own ? total : free, locked: own ? 0 : total - free, max: 12 });
-  return `<span class="card-gauge">${meter}<span class="card-free${own ? ' is-owned' : ''}" aria-hidden="true">${esc(label)}</span><span class="sr-only">${esc(full)}</span></span>`;
+  return {
+    short: own ? t('catalog.owned') : paid ? t('card.free', { n: freePages(s) }) : t('card.allFree'),
+    full: own ? t('catalog.owned') : paid ? t('story.freeLine', { n: freePages(s) }) : t('card.allFree'),
+  };
 }
 
 function coverHtml(s, cls = 'cover', lazy = true) {
@@ -292,22 +297,28 @@ function coverHtml(s, cls = 'cover', lazy = true) {
     : blankCoverHtml(s, cls);
 }
 
-/** meta: optional line under the title in place of genre and language. */
-function cardHtml(s, { meta = '', size = '', upd = true } = {}) {
+/**
+ * A cover card: the cover, the title leading, the dot gauge as the signature, and
+ * one meta line — the gauge's word, then the genre (or `meta`, e.g. a date). The
+ * story's language is named only when it is not the interface's. Everything else
+ * (status, updates, page counts) lives on the story page.
+ */
+function cardHtml(s, { meta = '', size = '' } = {}) {
   const prog = progress.get(s.slug);
   const total = pageCount(s);
   const bar = prog && total ? `<span class="cbar" aria-hidden="true"><span style="width:${Math.round(((prog.page + 1) / total) * 100)}%"></span></span>` : '';
   const done = completionOf(s) === 'complete'
     ? `<span class="cchip cchip-done">${icon('seal', 'icon-xs')}${esc(t('status.complete'))}</span>` : '';
+  const word = freeWord(s);
+  const rest = meta || `${esc(t('genre.' + s.genre))}${s.lang !== i18n.lang ? `<span class="dot" aria-hidden="true"></span>${esc(t('langshort.' + s.lang))}` : ''}`;
   return `<li class="card${size ? ' card-' + size : ''}" style="--spot:${spot(s)}">
     <a class="card-link" href="#/s/${encodeURIComponent(s.slug)}">
       <span class="card-cover">${coverHtml(s)}
         <span class="cbadge">${esc(t('type.' + storyType(s)))}</span>${done}${bar}
       </span>
-      ${cardGauge(s)}
       <span class="card-title" lang="${esc(s.lang)}">${esc(s.title)}</span>
-      <span class="card-meta">${meta || `${esc(t('genre.' + s.genre))}<span class="dot" aria-hidden="true"></span>${esc(t('langshort.' + s.lang))}`}</span>
-      ${upd && wasUpdated(s) ? `<span class="card-upd">${esc(t('card.updatedShort', { date: i18n.date(s.updatedAt) }))}</span>` : ''}
+      <span class="card-gauge">${cardGauge(s)}</span>
+      <span class="card-meta"><span class="card-free${owned(s.slug) ? ' is-owned' : ''}" aria-hidden="true">${esc(word.short)}</span><span class="sr-only">${esc(word.full)}</span><span class="dot" aria-hidden="true"></span><span class="card-rest">${rest}</span></span>
     </a>
   </li>`;
 }
@@ -337,34 +348,116 @@ function contItem(s) {
   </li>`;
 }
 
-function rowHtml(row) {
-  if (row.id === 'continue') {
-    return `<section class="row row-continue" aria-labelledby="row-continue">
-      <div class="row-head wrap"><h2 id="row-continue">${esc(t('home.continue'))}</h2></div>
-      <ul class="cont-list wrap">${row.items.slice(0, 4).map(contItem).join('')}</ul>
-    </section>`;
-  }
-  const title = row.id === 'genre' ? t('genre.' + row.genre) : row.id === 'collection' ? row.collection.title : t('home.' + row.id);
-  const note = row.id === 'collection' ? String(row.collection.note || '') : '';
-  const more = { new: '#/catalog?sort=new', updated: '#/catalog?sort=updated', genre: `#/catalog?genre=${row.genre}` }[row.id];
-  const items = row.items.map((s) => {
-    if (row.id === 'updated') return cardHtml(s, { meta: `${icon('clock', 'icon-xs')}<span aria-hidden="true">${esc(i18n.date(s.updatedAt))}</span><span class="sr-only">${esc(t('card.updated', { date: i18n.date(s.updatedAt) }))}</span>`, upd: false });
-    return cardHtml(s, { size: row.id === 'popular' || row.id === 'collection' ? 'lg' : '' });
-  }).join('');
-  const id = `row-${row.id}${row.genre ? '-' + row.genre : ''}${row.collection ? '-' + row.collection.id : ''}`;
-  return `<section class="row row-${row.id}" aria-labelledby="${id}">
-    <div class="row-head wrap">
+/**
+ * The one moment of emphasis on the home page: a story given room — its cover large,
+ * its title in the reading face, two lines about it, how much is free (or how far
+ * this reader got), and the way in. A calm card, not a pale one: nothing is paid here.
+ */
+function spotHtml(s, kind) {
+  const prog = progress.get(s.slug);
+  const acc = access(s.slug);
+  const own = acc.owned;
+  const paid = isPaidStory(s);
+  const total = pageCount(s);
+  const resumeAt = prog ? clampReadable(s, prog.page, acc) : 0;
+  const canResume = prog && prog.page > 0 && resumeAt > 0 && resumeAt < total;
+  const href = `#/s/${encodeURIComponent(s.slug)}`;
+  const blurb = String(s.description || '').trim();
+  const chs = chapterCount(s);
+  const reading = kind === 'continue' && prog;
+  const read = reading ? Math.min((prog.page ?? 0) + 1, total) : 0;
+  const chapterWhere = reading && chs > 1 && prog.chapter && prog.chapters > 1;
+  const meta = [t('genre.' + s.genre), chs > 1 ? i18n.tp('card.chapters', chs) : t('pages', { n: total })];
+  if (s.lang !== i18n.lang) meta.push(t('langshort.' + s.lang));
+  const legendLeft = reading
+    ? `${chapterWhere ? `${esc(t('chapter.of', { n: prog.chapter, total: prog.chapters }))} · ` : ''}${esc(t('card.at', { n: read, total }))}`
+    : esc(own ? t('catalog.owned') : paid ? t('card.free', { n: freePages(s) }) : t('card.allFree'));
+  return `<div class="spot" style="--spot:${spot(s)}">
+    <div class="spot-bg" aria-hidden="true">${s.cover ? `<img src="${esc(media(s.cover))}" alt="">` : ''}</div>
+    <a class="spot-cover" href="${href}" tabindex="-1" aria-hidden="true">${coverHtml(s, 'cover', false)}</a>
+    <div class="spot-head">
+      <h3 class="spot-title"><a href="${href}" lang="${esc(s.lang)}">${esc(s.title)}</a></h3>
+      ${s.author ? `<p class="spot-author">${esc(s.author)}</p>` : ''}
+      <p class="spot-meta">${meta.map((x) => `<span>${esc(x)}</span>`).join('<span class="dot" aria-hidden="true"></span>')}</p>
+    </div>
+    <div class="spot-body">
+      ${blurb ? `<p class="spot-desc" lang="${esc(s.lang)}">${esc(excerpt(blurb, 220))}</p>` : ''}
+      <div class="gauge spot-gauge">
+        ${reading
+          ? meterHtml({ total: Math.max(1, total), filled: read, locked: own ? 0 : paidPages(s), max: 18, cls: 'meter-lg' })
+          : meterHtml({ total, filled: own || !paid ? total : freePages(s), locked: own || !paid ? 0 : paidPages(s), max: 18, cls: 'meter-lg' })}
+        <p class="gauge-legend">
+          <span><b>${legendLeft}</b></span>
+          ${paid && !own ? `<span class="gauge-locked">${esc(t('story.paidShort', { n: paidPages(s) }))}</span>` : ''}
+        </p>
+      </div>
+      <div class="spot-act">
+        ${reading
+          ? `<a class="btn btn-accent" href="#/r/${encodeURIComponent(s.slug)}/${read}">${esc(t('story.continue', { n: read }))}${arrow()}</a>`
+          : `<a class="btn btn-accent" href="#/r/${encodeURIComponent(s.slug)}/${canResume ? resumeAt + 1 : 1}">${esc(canResume ? t('story.continue', { n: resumeAt + 1 }) : t('story.read'))}${arrow()}</a>`}
+        <a class="btn btn-quiet" href="${href}">${esc(t('story.tabAbout'))}</a>
+      </div>
+    </div>
+  </div>`;
+}
+
+const rowTitle = (row) => (row.id === 'collection' ? row.collection.title : t('home.' + row.id));
+
+function rowHead(id, title, { note = '', more = '', arrows = true, lang = '' } = {}) {
+  return `<div class="row-head wrap">
       <div class="row-heading">
-        <h2 id="${id}" lang="${row.id === 'collection' ? '' : esc(i18n.lang)}">${esc(title)}</h2>
+        <h2 id="${id}"${lang === null ? '' : ` lang="${esc(lang || i18n.lang)}"`}>${esc(title)}</h2>
         ${note ? `<p class="row-note">${esc(note)}</p>` : ''}
       </div>
       <div class="row-tools">
         ${more ? `<a class="row-more" href="${more}">${esc(t('home.seeAll'))}${arrow()}</a>` : ''}
-        <button class="row-arrow" data-scroll="-1" aria-label="${esc(t('home.scrollPrev'))}" tabindex="-1">${icon('back', 'icon-s')}</button>
-        <button class="row-arrow" data-scroll="1" aria-label="${esc(t('home.scrollNext'))}" tabindex="-1">${icon('next', 'icon-s')}</button>
+        ${arrows ? `<button class="row-arrow" data-scroll="-1" aria-label="${esc(t('home.scrollPrev'))}" tabindex="-1">${icon('back', 'icon-s')}</button>
+        <button class="row-arrow" data-scroll="1" aria-label="${esc(t('home.scrollNext'))}" tabindex="-1">${icon('next', 'icon-s')}</button>` : ''}
       </div>
-    </div>
-    <ul class="strip">${items}</ul>
+    </div>`;
+}
+
+/** The section that holds the spot when it is the reader's own: the story, then the others in progress. */
+function continueHtml(spotted) {
+  return `<section class="row row-continue row-spot" aria-labelledby="row-continue">
+    ${rowHead('row-continue', t('home.continue'), { arrows: false })}
+    <div class="wrap">${spotHtml(spotted.story, 'continue')}</div>
+    ${spotted.others.length ? `<ul class="cont-list wrap">${spotted.others.map(contItem).join('')}</ul>` : ''}
+  </section>`;
+}
+
+function rowHtml(row, spotted) {
+  const note = row.id === 'collection' ? String(row.collection.note || '') : '';
+  const more = { new: '#/catalog?sort=new', updated: '#/catalog?sort=updated' }[row.id];
+  const items = row.items.map((s) => {
+    if (row.id === 'updated') return cardHtml(s, { meta: `<span aria-hidden="true">${esc(i18n.date(s.updatedAt))}</span><span class="sr-only">${esc(t('card.updated', { date: i18n.date(s.updatedAt) }))}</span>` });
+    return cardHtml(s, { size: row.id === 'popular' || row.id === 'collection' ? 'lg' : '' });
+  }).join('');
+  const id = `row-${row.id}${row.collection ? '-' + row.collection.id : ''}`;
+  return `<section class="row row-${row.id}${row.withSpot ? ' row-spot' : ''}" aria-labelledby="${id}">
+    ${rowHead(id, rowTitle(row), { note, more, arrows: items.length > 0, lang: row.id === 'collection' ? null : '' })}
+    ${row.withSpot ? `<div class="wrap">${spotHtml(spotted.story, spotted.kind)}</div>` : ''}
+    ${items ? `<ul class="strip">${items}</ul>` : ''}
+  </section>`;
+}
+
+/** Genres as a compact way into the catalog: name, count and a small fan of covers. */
+function genresHtml(genres, total) {
+  // Tiles of one story each are a list, not a way in: they wait until a genre holds two.
+  if (genres.length < 2 || !genres.some((g) => g.count > 1)) return '';
+  const tile = (g) => `<li><a class="gtile" href="#/catalog?genre=${g.genre}">
+      <span class="gtile-text"><b>${esc(t('genre.' + g.genre))}</b><span>${esc(i18n.tp('catalog.count', g.count))}</span></span>
+      <span class="gtile-fan" aria-hidden="true">${g.items.map((s) => `<span class="gtile-cover" style="--spot:${spot(s)}">${coverHtml(s, 'cover')}</span>`).join('')}</span>
+    </a></li>`;
+  return `<section class="row row-genres" aria-labelledby="row-genres">
+    ${rowHead('row-genres', t('home.genres'), { arrows: false })}
+    <ul class="gtiles wrap">
+      ${genres.map(tile).join('')}
+      <li><a class="gtile gtile-all" href="#/catalog">
+        <span class="gtile-text"><b>${esc(t('home.allStories'))}</b><span>${esc(i18n.tp('catalog.count', total))}</span></span>
+        ${arrow()}
+      </a></li>
+    </ul>
   </section>`;
 }
 
@@ -436,12 +529,15 @@ async function viewHome() {
   const cat = await loadCatalog();
   const bySlug = new Map(cat.stories.map((s) => [s.slug, s]));
   const reading = progress.all().filter((p) => (p.page > 0 || owned(p.slug)) && !isFinished(bySlug.get(p.slug), p));
-  const rows = homeRows(cat.stories, { reading, collections: cat.collections || [] });
+  const few = cat.stories.length <= 3;
+  const home = few ? null : homeLayout(cat.stories, { reading, collections: cat.collections || [] });
   app.innerHTML = `${topbar('home')}
   <main class="home">
     ${cat.stories.length
       ? `<div class="masthead wrap"><h1><span class="lead-a">${esc(t('home.leadA'))}</span><span class="lead-b">${esc(t('home.leadB'))}</span></h1></div>${
-          cat.stories.length <= 3 ? debutShelf(cat.stories) : rows.map(rowHtml).join('')}`
+          few ? debutShelf(cat.stories)
+          : `${home.spot.kind === 'continue' || home.spot.kind === 'shelf' ? (home.spot.kind === 'continue' ? continueHtml(home.spot) : `<section class="row row-spot" aria-label="${esc(home.spot.story.title)}"><div class="wrap">${spotHtml(home.spot.story, 'shelf')}</div></section>`) : ''}${
+            home.rows.map((r) => rowHtml(r, home.spot)).join('')}${genresHtml(home.genres, cat.stories.length)}`}`
       : emptyShelf()}
   </main>
   ${footer()}`;
@@ -722,12 +818,7 @@ function similarRow(entries, s) {
   // A strip holding one card looks like a mistake; two is the smallest honest row.
   if (like.length < 2) return '';
   return `<section class="row row-similar" aria-labelledby="row-similar">
-    <div class="row-head wrap"><div class="row-heading"><h2 id="row-similar">${esc(t('story.similar'))}</h2></div>
-      <div class="row-tools">
-        <button class="row-arrow" data-scroll="-1" aria-label="${esc(t('home.scrollPrev'))}" tabindex="-1">${icon('back', 'icon-s')}</button>
-        <button class="row-arrow" data-scroll="1" aria-label="${esc(t('home.scrollNext'))}" tabindex="-1">${icon('next', 'icon-s')}</button>
-      </div>
-    </div>
+    ${rowHead('row-similar', t('story.similar'))}
     <ul class="strip">${like.map((x) => cardHtml(x)).join('')}</ul>
   </section>`;
 }
@@ -752,11 +843,11 @@ async function viewStory(slug) {
     <div class="tp-head wrap">
       <div class="tp-cover">${coverHtml(s, 'cover', false)}${own ? `<span class="cchip cchip-owned">${icon('check', 'icon-xs')}${esc(t('catalog.owned'))}</span>` : ''}</div>
       <div class="tp-info">
-        <p class="tp-badges"><span class="pilltag">${esc(t('type.' + storyType(s)))}</span><span class="pilltag pilltag-state">${icon(completionOf(s) === 'complete' ? 'seal' : 'clock', 'icon-xs')}${esc(t('status.' + completionOf(s)))}</span><span class="pilltag">${esc(t('genre.' + s.genre))}</span><span class="pilltag">${esc(t('langshort.' + s.lang))}</span></p>
         <h1 class="tp-title" lang="${esc(s.lang)}">${esc(s.title)}</h1>
         ${s.author ? `<p class="tp-author">${esc(s.author)}</p>` : ''}
         ${wasUpdated(s) ? `<p class="tp-upd">${icon('clock', 'icon-xs')}${esc(t('card.updatedShort', { date: i18n.date(s.updatedAt) }))}</p>` : ''}
       </div>
+      <p class="tp-badges"><span class="pilltag">${esc(t('type.' + storyType(s)))}</span><span class="pilltag pilltag-state">${icon(completionOf(s) === 'complete' ? 'seal' : 'clock', 'icon-xs')}${esc(t('status.' + completionOf(s)))}</span><span class="pilltag">${esc(t('genre.' + s.genre))}</span><span class="pilltag">${esc(t('langshort.' + s.lang))}</span></p>
       <div class="tp-deal">
       <div class="tp-figures">
         ${chapters ? `<div class="tp-figure">
