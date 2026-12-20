@@ -681,7 +681,9 @@ try {
     const narrow = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, locale: 'uk-UA' });
     const n = await narrow.newPage();
     n.on('pageerror', (err) => errors.push('360: ' + err.message));
-    const over = () => n.evaluate(() => document.body.scrollWidth - document.documentElement.clientWidth);
+    // Against the device width itself: on a mobile viewport the layout viewport grows to
+    // fit wide content, so clientWidth would grow with the overflow and hide it.
+    const over = () => n.evaluate(() => Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - 360);
     for (const [hash, sel] of [
       ['/', '.row'], ['/#/catalog', '#grid .card'], ['/#/s/posledniy-parom', '.tp-deal'],
       ['/#/library', '.library'], ['/#/library?tab=wallet', '.wal-card'],

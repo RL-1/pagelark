@@ -91,7 +91,9 @@ h1[tabindex='-1']:focus { outline: none; }
 /* ---------- Cover cards ---------- */
 
 .card { list-style: none; min-width: 0; }
-.card-link { display: grid; gap: 0; text-decoration: none; color: inherit; }
+/* positioned, so the card's screen-reader text stays inside the strip that scrolls it
+   (absolutely placed, it used to escape the strip and widen the page to 866px) */
+.card-link { position: relative; display: grid; gap: 0; text-decoration: none; color: inherit; }
 .card-cover {
   position: relative; display: block; aspect-ratio: 2 / 3; border-radius: var(--r-cover); overflow: hidden;
   background: var(--surface-2); box-shadow: var(--shadow-cover);
@@ -155,7 +157,7 @@ h1[tabindex='-1']:focus { outline: none; }
 @media (hover: hover) and (min-width: 760px) { .row-arrow { display: inline-grid; } .row.is-static .row-arrow { display: none; } }
 
 .strip {
-  display: flex; gap: 16px; margin: 0; list-style: none; overflow-x: auto; overscroll-behavior-x: contain;
+  position: relative; display: flex; gap: 16px; margin: 0; list-style: none; overflow-x: auto; overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory; scrollbar-width: none;
   padding: 2px max(calc(var(--gutter) + var(--safe-left)), calc((100% - var(--maxw)) / 2 + var(--gutter))) 12px;
   scroll-padding-inline: max(var(--gutter), calc((100% - var(--maxw)) / 2 + var(--gutter)));
