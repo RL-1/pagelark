@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/app-icon-180.png">
-<link rel="preload" href="fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/manrope-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/literata-normal-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 <script>
@@ -25,6 +25,7 @@
       var t = p.theme || 'light';
       document.documentElement.dataset.theme = t;
       if (p.font) document.documentElement.style.setProperty('--read-size', p.font + 'px');
+      if (p.face === 'sans') document.documentElement.dataset.face = 'sans';
       if (t === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0b0a09');
     } catch (e) {}
   })();

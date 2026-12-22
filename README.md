@@ -55,13 +55,14 @@ js/core/              shared logic without DOM: chapters, paywall, wallet, progr
                       catalog, page text format, site build, publish (GitHub Git Data API),
                       zip, i18n
 js/reader/app.js      reader UI; js/reader/sheet.js: bottom sheets
-assets/app.svg        the reader's icon sprite (the admin keeps assets/icons.svg)
+assets/app.svg        the reader's icon sprite (the admin keeps assets/icons.svg); Lucide icons
 manifest.webmanifest  install metadata and icons (assets/app-icon-*)
 js/admin/             admin UI, IndexedDB storage, image compression
 data/catalog.json     published catalog (written by the admin)
 data/stories/*.json   one file per published story
 media/                images written by publishing (uploads become WebP); absent until then
-fonts/                Literata and Onest, self-hosted (SIL Open Font License)
+fonts/                Manrope (interface), Literata (story text), Onest (declared, unused);
+                      self-hosted, SIL Open Font License
 dev/                  local server and mock GitHub API
 tests/                unit tests and browser tests
 tests/fixtures/       demo library for tests and screenshots (never shipped)
@@ -225,4 +226,5 @@ The interface is in Russian, Ukrainian and English; the default comes from the b
 ## Licences and credits
 
 - Fixture stories and illustrations in `tests/fixtures/` are original, made for this project's tests.
-- Fonts: Literata (TypeTogether for Google) and Onest, both under the SIL Open Font License 1.1.
+- Fonts: Manrope (Mikhail Sharanda), Literata (TypeTogether for Google) and Onest, all under the SIL Open Font License 1.1.
+- Icons: [Lucide](https://lucide.dev), ISC licence; the mark and the coin are Pagelark's own.

@@ -1,7 +1,7 @@
 @import url('../fonts/fonts.css');
 
-/* Pagelark workshop (admin), v9: the reader's system on a work surface.
-   A warm white ground, ink text, Inter light for big titles and Inter for the rest,
+/* Pagelark workshop (admin), v10: the reader's system on a work surface.
+   A warm white ground, ink text, Manrope bold for big titles and Manrope for the rest,
    black pill buttons, pale grey trays for groups and fields (a field turns white with
    a ring when it has focus). Colour has two jobs: the test-money orange marks what
    costs coins (the lock, the paid part), and the story's own spot colour lights its
@@ -10,7 +10,7 @@
 
 :root {
   --serif: 'Literata', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-  --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
   /* light (default) */
   --bg: #fdfcfc;

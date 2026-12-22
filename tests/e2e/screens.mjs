@@ -119,7 +119,7 @@ async function phoneSet(width, theme, { full = true } = {}) {
     await sheet(p, '[data-act=settings]'); await shot(p, `${tag}-reader-aa-sheet`);
     await open(p, FX + '/#/r/posledniy-parom/1'); await shot(p, `${tag}-reader-opening`);
     await open(p, FX + '/#/r/nochnoy-tramvay/3');
-    await p.keyboard.press('ArrowRight'); await p.waitForSelector('.leaf.is-current'); await p.waitForTimeout(500);
+    await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await p.waitForSelector('.rv-next'); await p.waitForTimeout(500);
     await shot(p, `${tag}-reader-next-chapter`);
   }
   await open(p, FX + '/#/r/posledniy-parom/5', 1100);

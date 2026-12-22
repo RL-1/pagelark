@@ -151,7 +151,7 @@ body { background: var(--bg); color: var(--text); }
 .aback { display: none; }
 .ahead { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
 .ahead-title { display: flex; align-items: baseline; gap: 14px; min-width: 0; flex-wrap: wrap; }
-.ahead h1 { margin: 0; font: 300 32px/1.12 var(--sans); letter-spacing: -0.04em; overflow-wrap: anywhere; }
+.ahead h1 { margin: 0; font: 700 30px/1.12 var(--sans); letter-spacing: -0.03em; overflow-wrap: anywhere; }
 .asaved { font: 500 12.5px/1 var(--sans); color: var(--muted); white-space: nowrap; }
 .asaved.is-saving { color: var(--text); }
 .ahead-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

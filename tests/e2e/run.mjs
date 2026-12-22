@@ -227,7 +227,7 @@ try {
     const narrow = await browser.newContext({ ...phoneOpts, viewport: { width: 360, height: 780 } });
     const n = await narrow.newPage();
     n.on('pageerror', (err) => errors.push('one story 360: ' + err.message));
-    for (const [hash, sel] of [['/', '.slide'], ['/#/catalog', '#grid .card'], ['/#/s/sorok-vosmaya-zima', '.hero'], ['/#/r/sorok-vosmaya-zima/1', '.leaf.is-current'], ['/#/plans', '.plan-grid']]) {
+    for (const [hash, sel] of [['/', '.slide'], ['/#/catalog', '#grid .card'], ['/#/s/sorok-vosmaya-zima', '.hero'], ['/#/r/sorok-vosmaya-zima/1', '.rpage'], ['/#/plans', '.plan-grid']]) {
       await n.goto(ONE + hash);
       await n.waitForSelector(sel);
       const over = await n.evaluate(() => Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - 360);
@@ -480,39 +480,37 @@ try {
     assert.match(await r.locator('.actbar').innerText(), /Купить[\s\S]*39[\s\S]*Читать/);
   });
 
-  await step('reads the 4 free pages by button, tap and swipe', async () => {
+  await step('reads the free pages as one column: the page count follows the scroll, a tap hides the bars', async () => {
     await r.click('.actbar [data-act=read]');
-    await r.waitForSelector('.leaf-page');
+    await r.waitForSelector('.rpage');
     assert.match(await r.locator('.folio').innerText(), /1 из 12/);
-    await r.click('.rbar [data-act=next]');
-    await r.waitForFunction(() => /2 из 12/.test(document.querySelector('.folio').textContent));
-    const box = await r.locator('#stage').boundingBox();
-    await r.mouse.click(box.x + box.width * 0.9, box.y + box.height * 0.5);
-    await r.waitForFunction(() => /3 из 12/.test(document.querySelector('.folio').textContent));
-    await r.locator('#stage').dispatchEvent('pointerdown', { pointerType: 'touch', clientX: 300, clientY: 400, isPrimary: true });
-    await r.locator('#stage').dispatchEvent('pointermove', { pointerType: 'touch', clientX: 200, clientY: 405, isPrimary: true });
-    await r.locator('#stage').dispatchEvent('pointerup', { pointerType: 'touch', clientX: 120, clientY: 408, isPrimary: true });
-    await r.waitForFunction(() => /4 из 12/.test(document.querySelector('.folio').textContent));
-    assert.match(await r.locator('.leaf.is-current').innerText(), /Дом вдовы стоял над бухтой/);
-    // a tap in the middle hides the bars, another brings them back
-    await r.waitForTimeout(450); // past the moment a swipe's own click is swallowed
-    await r.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    assert.equal(await r.locator('.rpage').count(), 4, 'the four free pages, one under another');
+    assert.equal(await r.locator('.chnav').count(), 0, 'no chapter switcher in a story without chapters');
+    // a tap on the text hides the bars, another brings them back
+    const box = await r.locator('#pg-1 .prose').boundingBox();
+    await r.mouse.click(box.x + box.width / 2, box.y + 12);
     await r.waitForFunction(() => document.querySelector('.reader').classList.contains('immersive'));
-    await r.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await r.mouse.click(box.x + box.width / 2, box.y + 12);
     await r.waitForFunction(() => !document.querySelector('.reader').classList.contains('immersive'));
+    await r.evaluate(() => document.getElementById('pg-4').scrollIntoView());
+    await r.waitForFunction(() => /4 из 12/.test(document.querySelector('.folio').textContent));
+    await r.waitForFunction(() => location.hash.endsWith('/posledniy-parom/4'));
+    assert.match(await r.locator('#pg-4').innerText(), /Дом вдовы стоял над бухтой/);
   });
 
-  await step('page 5 is the paywall page; next is disabled; a deep link cannot skip it', async () => {
-    await r.click('.rbar [data-act=next]');
-    await r.waitForSelector('.leaf-paywall.is-current .pw-buy');
-    assert.equal(await r.locator('.rbar [data-act=next]').isDisabled(), true);
-    assert.match(await r.locator('.leaf.is-current').innerText(), /Ещё 8 страниц/);
-    assert.match(await r.locator('.leaf.is-current').innerText(), /Оплата в тестовом режиме/);
-    assert.match(await r.locator('.leaf.is-current').innerText(), /С тарифом «Читатель»/, 'the paywall points at a plan');
-    assert.match(await r.locator('.leaf.is-current .pw-buy').innerText(), /тест/);
+  await step('page 5 sits behind the paywall in the same column; a deep link cannot skip it', async () => {
+    await r.evaluate(() => document.getElementById('paywall').scrollIntoView());
+    await r.waitForSelector('#paywall .pw-buy');
+    assert.equal(await r.locator('#pg-5').count(), 0, 'no paid page in the column');
+    const pw = await r.locator('#paywall').innerText();
+    assert.match(pw, /Ещё 8 страниц/);
+    assert.match(pw, /Оплата в тестовом режиме/);
+    assert.match(pw, /С тарифом «Читатель»/, 'the paywall points at a plan');
+    assert.match(await r.locator('#paywall .pw-buy').innerText(), /тест/);
     const other = await phone.newPage();
     await other.goto(FX + '/#/r/posledniy-parom/9');
-    await other.waitForSelector('.leaf-paywall.is-current');
+    await other.waitForSelector('#paywall');
+    assert.equal(await other.locator('#pg-9').count(), 0);
     await other.close();
   });
 
@@ -528,9 +526,9 @@ try {
 
   await step('with no coins the paywall offers the test top-up, and closing it buys nothing', async () => {
     await r.goto(FX + '/#/r/posledniy-parom/5');
-    await r.waitForSelector('.leaf.is-current .pw-buy');
-    assert.match(await r.locator('.leaf.is-current .pw-balance').innerText(), /На счету:[\s\S]*\b0\b[\s\S]*Не хватает 39/);
-    await r.click('.leaf.is-current .pw-buy');
+    await r.waitForSelector('#paywall .pw-buy');
+    assert.match(await r.locator('#paywall .pw-balance').innerText(), /На счету:[\s\S]*\b0\b[\s\S]*Не хватает 39/);
+    await r.click('#paywall .pw-buy');
     await r.waitForSelector('dialog.sheet[open]');
     assert.match(await r.locator('dialog.sheet').innerText(), /Тестовое пополнение/);
     assert.equal(await r.locator('dialog.sheet .pack').count(), 4);
@@ -538,16 +536,17 @@ try {
     await r.waitForSelector('dialog.sheet', { state: 'detached' });
     assert.equal(await r.evaluate(() => localStorage.getItem('pagelark:purchases')), null);
     assert.equal(await r.evaluate(() => localStorage.getItem('pagelark:wallet')), null);
-    await r.waitForSelector('.leaf.is-current .pw-buy');
+    await r.waitForSelector('#paywall .pw-buy');
   });
 
-  await step('topping up with coins buys the story and opens page 5', async () => {
-    await r.click('.leaf.is-current .pw-buy');
+  await step('topping up with coins buys the story and opens page 5 in place', async () => {
+    await r.click('#paywall .pw-buy');
     await r.click('dialog.sheet .pack:nth-child(2)');
     await r.click('dialog.sheet [data-act=topup-go]');
+    await r.waitForSelector('#pg-5', { timeout: 5000 });
     await r.waitForFunction(() => /5 из 12/.test(document.querySelector('.folio')?.textContent || ''), null, { timeout: 5000 });
-    assert.match(await r.locator('.leaf.is-current').innerText(), /Это почерк отца/);
-    assert.equal(await r.locator('.leaf-paywall').count(), 0, 'the paywall page is gone from the strip');
+    assert.match(await r.locator('#pg-5').innerText(), /Это почерк отца/);
+    assert.equal(await r.locator('#paywall').count(), 0, 'the paywall is gone from the column');
     const p = JSON.parse(await r.evaluate(() => localStorage.getItem('pagelark:purchases')));
     assert.equal(p['posledniy-parom'].test, true);
     const w = JSON.parse(await r.evaluate(() => localStorage.getItem('pagelark:wallet')));
@@ -555,11 +554,11 @@ try {
     assert.deepEqual(w.log.map((e) => e.delta), [-39, 200]);
   });
 
-  await step('continues through the paid pages to the end card', async () => {
-    for (let i = 5; i < 12; i++) await r.keyboard.press('ArrowRight');
+  await step('continues through the paid pages to the end of the story', async () => {
+    assert.equal(await r.locator('.rpage').count(), 12);
+    await r.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await r.waitForSelector('.theend');
     await r.waitForFunction(() => /12 из 12/.test(document.querySelector('.folio').textContent));
-    await r.keyboard.press('ArrowRight');
-    await r.waitForSelector('.leaf.is-current .theend');
   });
 
   await step('after purchase: the page list opens, the badge says bought, the library lists it', async () => {
@@ -590,28 +589,42 @@ try {
     assert.match(await r.locator('.tp-badges').innerText(), /В процессе/);
   });
 
-  await step('a chapter row leads straight into the reader', async () => {
+  await step('a chapter row opens that chapter: its title on top, ‹ Глава 1 › in the bar', async () => {
     await r.locator('.chrow').first().locator('a').click();
-    await r.waitForSelector('.leaf-page');
-    assert.match(await r.locator('.folio').innerText(), /1 из 9/);
+    await r.waitForSelector('.rpage');
+    assert.match(await r.locator('.folio').innerText(), /1 из 3/);
+    assert.equal(await r.locator('.rpage').count(), 3, 'one chapter per column');
+    assert.match(await r.locator('.rv-head').innerText(), /Глава 1 из 4[\s\S]*Без номера[\s\S]*3 страницы/i);
+    assert.match(await r.locator('.chnav-cur').innerText(), /Глава 1/);
+    assert.equal(await r.locator('.chnav [data-act=prev-chapter]').count(), 0, 'no chapter before the first');
   });
 
-  await step('reading rolls straight on into the next chapter, its title at the top of the page', async () => {
-    assert.equal(await r.locator('.leaf-chapter').count(), 0, 'no separate chapter card');
-    for (let i = 0; i < 3; i++) await r.keyboard.press('ArrowRight');
-    await r.waitForSelector('.leaf-paywall.is-current');
-    assert.match(await r.locator('.leaf.is-current .opener').innerText(), /2[\s\S]*Кондуктор[\s\S]*2 страницы/);
-    assert.match(await r.locator('.rsub').innerText(), /Глава 2 · Кондуктор/);
-    assert.match(await r.locator('.leaf.is-current .pw-title').innerText(), /Глава закрыта/);
-    assert.match(await r.locator('.leaf.is-current').innerText(), /Глава 2 · Кондуктор/);
-    assert.equal(await r.locator('.rbar [data-act=next]').isDisabled(), false, 'the next chapter is still ahead');
+  await step('the chapter ends on the next one; it opens chapter 2 at its paywall', async () => {
+    await r.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    assert.match(await r.locator('.rv-next').textContent(), /Следующая глава[\s\S]*Кондуктор[\s\S]*2 страницы[\s\S]*9/);
+    await r.click('.rv-next');
+    await r.waitForFunction(() => location.hash === '#/r/nochnoy-tramvay/4');
+    await r.waitForSelector('#paywall .pw-buy');
+    assert.match(await r.locator('.rv-head').innerText(), /Глава 2 из 4[\s\S]*Кондуктор[\s\S]*2 страницы/i);
+    assert.match(await r.locator('#paywall .pw-title').innerText(), /Глава закрыта/);
+    assert.match(await r.locator('#paywall').innerText(), /Глава 2 · Кондуктор/);
+    assert.match(await r.locator('.chnav-cur').innerText(), /Глава 2/);
+    assert.equal(await r.locator('.chnav [data-act=next-chapter]').count(), 1, 'the next chapter is still ahead');
+    await r.click('.chnav-cur');
+    await r.waitForSelector('dialog.sheet[open] .chrow');
+    assert.equal(await r.locator('dialog.sheet .chrow').count(), 4);
+    assert.match(await r.locator('dialog.sheet .chrow.is-here').innerText(), /Кондуктор[\s\S]*Читаете/);
+    await r.keyboard.press('Escape');
+    await r.waitForSelector('dialog.sheet', { state: 'detached' });
   });
 
   await step('unlocking one chapter spends coins and opens that chapter only', async () => {
     const before = await r.evaluate(() => JSON.parse(localStorage.getItem('pagelark:wallet')).balance);
-    assert.match(await r.locator('.leaf.is-current .pw-balance').innerText(), new RegExp(String(before)));
-    await r.click('.leaf.is-current .pw-buy');
-    await r.waitForFunction(() => /4 из 9/.test(document.querySelector('.folio')?.textContent || ''), null, { timeout: 6000 });
+    assert.match(await r.locator('#paywall .pw-balance').innerText(), new RegExp(String(before)));
+    await r.click('#paywall .pw-buy');
+    await r.waitForSelector('#pg-4', { timeout: 6000 });
+    await r.waitForFunction(() => /1 из 2/.test(document.querySelector('.folio')?.textContent || ''), null, { timeout: 6000 });
+    assert.equal(await r.locator('#paywall').count(), 0);
     const after = await r.evaluate(() => JSON.parse(localStorage.getItem('pagelark:wallet')).balance);
     assert.equal(after, before - 9);
     const u = JSON.parse(await r.evaluate(() => localStorage.getItem('pagelark:unlocks')));
@@ -624,11 +637,12 @@ try {
 
   await step('buying the whole story from a chapter paywall opens every chapter', async () => {
     await r.goto(FX + '/#/r/nochnoy-tramvay/6');
-    await r.waitForSelector('.leaf.is-current .pw-whole');
-    assert.match(await r.locator('.leaf.is-current .pw-whole').innerText(), /Купить всю историю \(тест\)[\s\S]*25/);
-    assert.match(await r.locator('.leaf.is-current').innerText(), /Целиком дешевле/);
-    await r.click('.leaf.is-current .pw-whole');
-    await r.waitForFunction(() => /6 из 9/.test(document.querySelector('.folio')?.textContent || ''), null, { timeout: 6000 });
+    await r.waitForSelector('#paywall .pw-whole');
+    assert.match(await r.locator('#paywall .pw-whole').innerText(), /Купить всю историю \(тест\)[\s\S]*25/);
+    assert.match(await r.locator('#paywall').innerText(), /Целиком дешевле/);
+    await r.click('#paywall .pw-whole');
+    await r.waitForSelector('#pg-6', { timeout: 6000 });
+    await r.waitForFunction(() => /1 из 2/.test(document.querySelector('.folio')?.textContent || ''), null, { timeout: 6000 });
     await r.goto(FX + '/#/s/nochnoy-tramvay');
     await r.click('#tab-pages');
     assert.equal(await r.locator('.chrow.is-locked').count(), 0);
@@ -715,7 +729,9 @@ try {
 
   await step('a story read to its last page moves to «Прочитано», and an untouched one is nowhere', async () => {
     await r.goto(FX + '/#/r/babusyna-shafa/5');
-    await r.waitForSelector('.leaf-page');
+    await r.waitForSelector('.rpage');
+    await r.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await r.waitForFunction(() => /5 из 5/.test(document.querySelector('.folio').textContent));
     await r.goto(FX + '/#/library?tab=read');
     await r.waitForFunction(() => document.querySelectorAll('.shelf-row').length === 2);
     assert.match(await r.locator('.library').innerText(), /Бабусина шафа/);
@@ -741,13 +757,13 @@ try {
     await r.waitForFunction(() => document.querySelectorAll('#grid .card').length === 9);
   });
 
-  await step('the reader track counts read and locked pages', async () => {
+  await step('the reader counts pages within the chapter and shows only the open ones', async () => {
     await r.goto(FX + '/#/r/vetrenaya-ulitsa/2');
-    await r.waitForSelector('.track');
-    // 13 pages, 5 free: two read, eight locked.
-    assert.equal(await r.locator('.track').getAttribute('data-read'), '2');
-    assert.equal(await r.locator('.track').getAttribute('data-locked'), '8');
-    assert.equal(await r.locator('.track').getAttribute('aria-valuemax'), '13');
+    await r.waitForSelector('.rpage');
+    // 13 pages, 5 free: the column holds those five, then the paywall.
+    await r.waitForFunction(() => /2 из 13/.test(document.querySelector('.folio').textContent));
+    assert.equal(await r.locator('.rpage').count(), 5);
+    assert.equal(await r.locator('#paywall').count(), 1);
   });
 
   await step('reading settings: theme and text size, from the Aa sheet', async () => {
@@ -760,6 +776,10 @@ try {
     await r.waitForFunction((b) => getComputedStyle(document.documentElement).getPropertyValue('--read-size') !== b, before);
     await r.click('dialog.sheet label:has(input[value=dark])');
     await r.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    await r.click('dialog.sheet label:has(input[value=sans])');
+    await r.waitForFunction(() => document.documentElement.dataset.face === 'sans');
+    await r.click('dialog.sheet label:has(input[value=serif])');
+    await r.waitForFunction(() => document.documentElement.dataset.face === 'serif');
     await r.keyboard.press('Escape');
     await r.waitForSelector('dialog.sheet', { state: 'detached' });
   });
@@ -861,11 +881,11 @@ try {
   await step('the preview shows that chapter\u2019s own paywall when asked', async () => {
     await a2.click('[data-act=preview-toggle]');
     const frame = a2.frameLocator('#preview');
-    await frame.locator('.leaf-paywall').waitFor({ timeout: 6000 });
+    await frame.locator('#paywall').waitFor({ timeout: 6000 });
     assert.match(await frame.locator('.pw-title').innerText(), /Глава закрыта/);
-    assert.match(await frame.locator('.leaf-paywall').innerText(), /Кондуктор/);
+    assert.match(await frame.locator('#paywall').innerText(), /Кондуктор/);
     await a2.click('[data-act=preview-toggle]');
-    await frame.locator('.leaf-page').first().waitFor({ timeout: 6000 });
+    await frame.locator('.rpage').first().waitFor({ timeout: 6000 });
   });
 
   await step('collections: the ones on the site come back, and a new one can be built', async () => {

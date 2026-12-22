@@ -12,8 +12,8 @@ import { TestPaymentProvider, createPurchaseStore, buyCoins, buyStory, unlockCha
 import { createWallet, createUnlockStore } from '../core/wallet.js';
 import { PLANS, PACKS, BILLINGS, coinLadder, planById, planPrice, monthlyEquivalent, topUpBonus, createPlanStore, changeKind, chargeFor, introApplies, choosePlan, accruePlan } from '../core/plans.js';
 import { filterCatalog, sortCatalog, facets, wasUpdated, similarStories, completionOf, SORTS, FREE_STEPS, TYPES, GENRES } from '../core/catalog.js';
-import { readerSlots, freePages, isPaidStory, paidPages, clampReadable, pageCount, chapterCount } from '../core/paywall.js';
-import { chaptersOf, chapterUnlocked } from '../core/chapters.js';
+import { freePages, isPaidStory, paidPages, pageCount, chapterCount } from '../core/paywall.js';
+import { chaptersOf, chapterUnlocked, chapterOfPage } from '../core/chapters.js';
 import { renderPageText, excerpt } from '../core/format.js';
 import { esc, icon, setSprite, toast, prefersReducedMotion, blankCoverHtml } from '../ui.js';
 import { openSheet, dragToDismiss } from './sheet.js';
@@ -303,7 +303,7 @@ function slideHtml(s, i, n) {
   const prog = progress.get(s.slug);
   const acc = access(s.slug);
   const total = pageCount(s);
-  const resumeAt = prog ? clampReadable(s, prog.page, acc) : 0;
+  const resumeAt = prog ? Math.min(prog.page, Math.max(0, total - 1)) : 0;
   const canResume = prog && prog.page > 0 && resumeAt > 0 && resumeAt < total;
   const meta = [t('type.' + storyType(s)), t('genre.' + s.genre)];
   const free = freeLine(s);
@@ -782,7 +782,7 @@ async function viewStory(slug) {
   const prog = progress.get(slug);
   const paid = isPaidStory(s);
   const total = pageCount(s);
-  const resumeAt = prog ? clampReadable(s, prog.page, acc) : 0;
+  const resumeAt = prog ? Math.min(prog.page, Math.max(0, total - 1)) : 0;
   const canResume = prog && prog.page > 0 && resumeAt > 0 && resumeAt < total;
   const chs = chaptersOf(s);
   const chapters = !(chs.length === 1 && chs[0].implicit);
@@ -1162,40 +1162,15 @@ async function viewPlans(query) {
 }
 
 /* ---------------- reader ----------------
-   One strip holds every page the reader may open, in order and across chapters: a
-   chapter simply begins on the next page with its title at the top, a locked chapter
-   is a page with its price, and the story ends on a last page. The strip follows the
-   finger and settles on a page; taps, arrows, the keyboard and a sideways trackpad
-   swipe turn pages too. On a wide screen the neighbouring pages show at the sides. */
+   Chapter by chapter, the way serial readers work: one chapter is one long column that
+   scrolls. The top bar holds ‹ Глава N › — the arrows go to the neighbouring chapters,
+   the middle opens the chapter list. The chapter ends on a card for the next one, or
+   on the paywall where access ends; the story ends on its last page. A tap in the
+   middle of the text hides the bars, scrolling down hides them too and scrolling up
+   brings them back. A story without chapters is one column with the paywall where its
+   free pages end. */
 
 let cleanupReader = null;
-
-/** The reader's pages: readerSlots without the separate chapter cards. The chapter title
-    moves onto the first page (or the paywall) that follows it. `map[i]` turns an index
-    into readerSlots into an index here. */
-function flowOf(story, acc) {
-  const raw = readerSlots(story, acc);
-  const flow = [];
-  const map = [];
-  let opener = false;
-  for (const s of raw) {
-    map.push(flow.length);
-    if (s.type === 'chapter') { opener = true; continue; }
-    flow.push(opener ? { ...s, opener: true } : s);
-    opener = false;
-  }
-  return { flow, map: map.map((i) => Math.min(i, flow.length - 1)) };
-}
-
-function openerHtml(story, ch, acc) {
-  const title = ch.title.trim();
-  const state = ch.free ? '' : chapterUnlocked(ch, acc) ? ` · ${t('chapter.open')}` : ` · ${t('chapter.locked')}`;
-  return `<header class="opener chcard">
-    <span class="opener-num" aria-hidden="true">${ch.number}</span>
-    <h2 class="opener-title" lang="${esc(story.lang)}"><span class="sr-only">${esc(t('chapter.n', { n: ch.number }))}. </span>${esc(title || t('chapter.untitled'))}</h2>
-    <p class="opener-meta">${esc(t('chapter.n', { n: ch.number }))} · ${esc(t('pages', { n: ch.pageCount }))}${esc(state)}</p>
-  </header>`;
-}
 
 /** The plan line under a paywall: the smallest plan whose monthly coins cover this price. */
 function planHint(price) {
@@ -1205,205 +1180,245 @@ function planHint(price) {
   return `<a class="pw-plan" href="#/plans">${icon('sparkle', 'icon-s')}<span>${esc(t('paywall.planHint', { plan: t('plan.' + p.id), n: p.coins }))}</span>${icon('chevron', 'icon-s')}</a>`;
 }
 
-function leafHtml(story, slot, acc, i) {
-  const chs = chaptersOf(story);
-  const ch = chs[slot.ci ?? 0] || chs[0];
-  if (slot.type === 'page') {
-    const p = ch.pages[slot.pi ?? 0] || { text: '', image: '' };
-    const title = ch.title.trim();
-    const sub = chs.length > 1 && !ch.implicit ? `${t('chapter.n', { n: 1 })}${title ? ' · ' + title : ''}` : story.author || '';
-    const head = slot.index === 0
-      ? `<header class="opening"><h1 lang="${esc(story.lang)}">${esc(story.title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</header>`
-      : slot.opener ? openerHtml(story, ch, acc) : '';
-    return `<div class="leaf-inner">
-      ${head}
-      ${p.image ? `<figure class="plate"><img src="${esc(media(p.image))}" alt="${esc(p.alt || '')}" width="1200" height="800" loading="lazy" decoding="async"></figure>` : ''}
-      <div class="prose${slot.index === 0 || slot.opener ? ' prose-first' : ''}" lang="${esc(story.lang)}">${renderPageText(p.text)}</div>
-      <p class="folio-num" aria-hidden="true">${slot.index + 1}</p>
-    </div>`;
+const chapterName = (ch) => `${t('chapter.n', { n: ch.number })}${ch.title.trim() ? ' · ' + ch.title.trim() : ''}`;
+
+/** How many pages of a chapter this reader may open. */
+function readableIn(ch, acc) {
+  return chapterUnlocked(ch, acc) ? ch.pageCount : Math.min(ch.freeUntil, ch.pageCount);
+}
+
+/** The top of the column: the chapter's number, title and length (the story's for a story without chapters). */
+function chapterHeadHtml(story, ch, chs) {
+  if (ch.implicit) {
+    return `<header class="rv-head">
+      <h1 class="rv-title" lang="${esc(story.lang)}">${esc(story.title)}</h1>
+      ${story.author ? `<p class="rv-meta">${esc(story.author)}</p>` : ''}
+    </header>`;
   }
-  if (slot.type === 'paywall') {
-    const perChapter = chs.filter((c) => !c.free).reduce((n, c) => n + c.price, 0);
-    const balance = wallet.balance();
-    const flat = chs.length === 1 && chs[0].implicit;
-    const price = flat ? story.price : ch.price;
-    const short = Math.max(0, price - balance);
-    const rest = flat ? paidPages(story) : ch.pageCount - ch.freeUntil;
-    const id = `pw-title-${i}`;
-    return `<div class="leaf-inner pw">
-      ${slot.opener ? openerHtml(story, ch, acc) : ''}
-      <section class="pw-sheet grain" aria-labelledby="${id}" style="--spot:${spot(story)}">
-        <div class="pw-top">
-          <span class="cv pw-thumb">${coverHtml(story, 'cover', true)}<span class="pw-lock">${icon('lock', 'ic-shut')}${icon('unlock', 'ic-open')}</span></span>
-          <div class="pw-head">
-            <h2 class="pw-title" id="${id}">${esc(flat ? t('paywall.title') : t('paywall.chapterTitle'))}</h2>
-            ${flat ? '' : `<p class="pw-ch" lang="${esc(story.lang)}">${esc(t('chapter.n', { n: ch.number }))}${ch.title.trim() ? ' · ' + esc(ch.title.trim()) : ''}</p>`}
-          </div>
-        </div>
-        <p class="pw-body">${esc(flat ? t('paywall.body', { rest: t('pages', { n: rest }) }) : t('paywall.chapterBody', { n: ch.number }))}</p>
-        <p class="pw-price"><b aria-hidden="true">${price}</b>${coin('icon')}<span class="pw-unit" aria-hidden="true">${esc(i18n.tp('unit.coins', price))}</span><span class="sr-only">${esc(t('story.price'))}: ${esc(t('coins', { n: price }))}</span></p>
-        <p class="pw-balance"><span>${esc(t('wallet.balance'))}: <b>${esc(coinsText(balance))}</b></span>${short ? `<span class="pw-short">${esc(i18n.tp('paywall.short', short))}</span>` : ''}</p>
-        <div class="pw-go">
-          <button class="btn btn-primary pw-buy" data-act="buy">${esc(flat ? t('paywall.buy') : t('paywall.unlockChapter'))}</button>
-          ${flat ? '' : `<button class="btn btn-secondary pw-whole" data-act="buy-whole"><span>${esc(t('paywall.buyWhole'))}</span>${priceHtml(story.price)}</button>`}
-        </div>
-        ${!flat && perChapter > story.price ? `<p class="pw-bundle">${esc(t('paywall.bundleCheaper'))}</p>` : ''}
-        ${PREVIEW ? '' : planHint(price)}
-        <p class="pw-note">${icon('info', 'icon-s')}<span><b>${esc(t('app.testMode'))}.</b> ${esc(t('paywall.note'))}</span></p>
-      </section>
-    </div>`;
+  return `<header class="rv-head">
+    <p class="rv-story" lang="${esc(story.lang)}">${esc(story.title)}</p>
+    <p class="rv-kicker">${esc(t('chapter.of', { n: ch.number, total: chs.length }))}</p>
+    <h1 class="rv-title" lang="${esc(story.lang)}">${esc(ch.title.trim() || t('chapter.n', { n: ch.number }))}</h1>
+    <p class="rv-meta">${esc(t('pages', { n: ch.pageCount }))}${ch.free ? '' : ` · ${esc(t('chapter.paid'))}`}</p>
+  </header>`;
+}
+
+function pageHtml(story, ch, pi) {
+  const p = ch.pages[pi] || { text: '', image: '' };
+  const idx = ch.first + pi;
+  return `<section class="rpage" id="pg-${idx + 1}" data-page="${idx}" aria-label="${esc(t('reader.pageOf', { n: pi + 1, total: ch.pageCount }))}">
+    ${p.image ? `<figure class="plate"><img src="${esc(media(p.image))}" alt="${esc(p.alt || '')}" width="1200" height="800" loading="lazy" decoding="async"></figure>` : ''}
+    <div class="prose${pi === 0 ? ' prose-first' : ''}" lang="${esc(story.lang)}">${renderPageText(p.text)}</div>
+    ${pi < ch.pageCount - 1 ? `<p class="rpage-no" aria-hidden="true"><span>${pi + 1}</span></p>` : ''}
+  </section>`;
+}
+
+/** The paywall where this chapter's open pages end: price, balance, the buttons, the plan line. */
+function paywallHtml(story, ch, chs) {
+  const perChapter = chs.filter((c) => !c.free).reduce((n, c) => n + c.price, 0);
+  const balance = wallet.balance();
+  const flat = ch.implicit;
+  const price = flat ? story.price : ch.price;
+  const short = Math.max(0, price - balance);
+  const rest = flat ? paidPages(story) : ch.pageCount - ch.freeUntil;
+  return `<section class="rv-pw pw-sheet grain" id="paywall" aria-labelledby="pw-title" style="--spot:${spot(story)}">
+    <div class="pw-top">
+      <span class="cv pw-thumb">${coverHtml(story, 'cover', true)}<span class="pw-lock">${icon('lock', 'ic-shut')}${icon('unlock', 'ic-open')}</span></span>
+      <div class="pw-head">
+        <h2 class="pw-title" id="pw-title">${esc(flat ? t('paywall.title') : t('paywall.chapterTitle'))}</h2>
+        ${flat ? '' : `<p class="pw-ch" lang="${esc(story.lang)}">${esc(chapterName(ch))}</p>`}
+      </div>
+    </div>
+    <p class="pw-body">${esc(flat ? t('paywall.body', { rest: t('pages', { n: rest }) }) : t('paywall.chapterBody', { n: ch.number }))}</p>
+    <p class="pw-price"><b aria-hidden="true">${price}</b>${coin('icon')}<span class="pw-unit" aria-hidden="true">${esc(i18n.tp('unit.coins', price))}</span><span class="sr-only">${esc(t('story.price'))}: ${esc(t('coins', { n: price }))}</span></p>
+    <p class="pw-balance"><span>${esc(t('wallet.balance'))}: <b>${esc(coinsText(balance))}</b></span>${short ? `<span class="pw-short">${esc(i18n.tp('paywall.short', short))}</span>` : ''}</p>
+    <div class="pw-go">
+      <button class="btn btn-primary pw-buy" data-act="buy">${esc(flat ? t('paywall.buy') : t('paywall.unlockChapter'))}</button>
+      ${flat ? '' : `<button class="btn btn-secondary pw-whole" data-act="buy-whole"><span>${esc(t('paywall.buyWhole'))}</span>${priceHtml(story.price)}</button>`}
+    </div>
+    ${!flat && perChapter > story.price ? `<p class="pw-bundle">${esc(t('paywall.bundleCheaper'))}</p>` : ''}
+    ${PREVIEW ? '' : planHint(price)}
+    <p class="pw-note">${icon('info', 'icon-s')}<span><b>${esc(t('app.testMode'))}.</b> ${esc(t('paywall.note'))}</span></p>
+  </section>`;
+}
+
+/** Under the chapter: the card for the next one, or the end of the story. */
+function chapterEndHtml(story, ch, chs, acc, { done }) {
+  const next = ch.implicit ? null : chs[ch.number];
+  if (next) {
+    const open = chapterUnlocked(next, acc);
+    const meta = `${t('pages', { n: next.pageCount })}${open ? (next.free ? '' : ' · ' + t('chapter.open')) : ''}`;
+    return `<section class="rv-end" aria-label="${esc(t('reader.nextChapter'))}">
+      ${done ? `<p class="rv-done">${icon('check-circle', 'icon-s')}<span>${esc(t('reader.chapterDone', { n: ch.number }))}</span></p>` : ''}
+      <a class="rv-next" href="#/r/${slugUrl(story)}/${next.first + 1}" data-act="next-chapter">
+        <span class="rv-next-k">${esc(t('reader.nextChapter'))}</span>
+        <span class="rv-next-t" lang="${esc(story.lang)}">${esc(chapterName(next))}</span>
+        <span class="rv-next-m">${esc(meta)}${open ? '' : `<span class="rv-next-price">${icon('lock', 'icon-xs')}${priceHtml(next.price)}</span>`}</span>
+        <span class="rv-next-go" aria-hidden="true">${icon('next')}</span>
+      </a>
+      ${PREVIEW ? '' : `<a class="linkbtn rv-all" href="#/s/${slugUrl(story)}">${esc(t('reader.allChapters'))}</a>`}
+    </section>`;
   }
-  return `<div class="leaf-inner theend">
-    <span class="end-orb grain" aria-hidden="true" style="--spot:${spot(story)}">${icon('check')}</span>
-    <h2>${esc(t('reader.end'))}</h2>
-    <p>${esc(t('reader.endText', { title: story.title }))}</p>
+  if (!done) return '';
+  const finished = completionOf(story) === 'complete';
+  return `<section class="rv-end theend">
+    <span class="end-orb grain" aria-hidden="true" style="--spot:${spot(story)}">${icon(finished ? 'check' : 'clock')}</span>
+    <h2>${esc(t(finished ? 'reader.end' : 'reader.ongoing'))}</h2>
+    <p>${esc(finished ? t('reader.endText', { title: story.title }) : t('reader.ongoingText'))}</p>
     ${PREVIEW ? '' : `<div class="end-acts"><a class="btn btn-primary" href="#/catalog">${esc(t('reader.more'))}</a><a class="btn btn-secondary" href="#/r/${slugUrl(story)}/1">${esc(t('story.restart'))}</a></div>`}
-  </div>`;
+  </section>`;
 }
 
-/* The progress track in the bottom bar: read pages filled, the paid part hatched. */
-function trackHtml(story, acc, read = 0) {
-  const total = Math.max(1, pageCount(story));
-  const locked = pageCount(story) - freePages(story);
-  const open = acc.owned ? 0 : chaptersOf(story).filter((c) => !c.free && chapterUnlocked(c, acc)).reduce((n, c) => n + c.pageCount, 0);
-  const lock = acc.owned ? 0 : Math.max(0, locked - open);
-  return `<div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${read}" aria-label="${esc(t('reader.pageOf', { n: read, total }))}" data-read="${read}" data-locked="${lock}">
-    <span class="track-lock" style="width:${(lock / total) * 100}%"></span><span class="track-read" style="width:${(Math.min(read, total) / total) * 100}%"></span>
-  </div>`;
+/** The chapter list, as a sheet: number, title, length, and read / here / open / locked with its price. */
+function openChapterList(story, current) {
+  const acc = access(story.slug);
+  const chs = chaptersOf(story);
+  const prog = progress.get(story.slug);
+  const readUpTo = prog ? prog.page : -1;
+  const rows = chs.map((ch) => {
+    const open = chapterUnlocked(ch, acc);
+    const last = ch.first + ch.pageCount - 1;
+    const read = ch.pageCount > 0 && readUpTo >= last;
+    const here = ch.id === current.id;
+    const end = here ? `<span class="chend is-here">${esc(t('chapter.here'))}</span>`
+      : !open ? `<span class="chend">${icon('lock', 'lockic')}${priceHtml(ch.price)}</span>`
+      : read ? `<span class="chend">${icon('check', 'tickic', t('chapter.read'))}</span>`
+      : `<span class="chend is-free">${esc(t(ch.free ? 'chapter.free' : 'chapter.open'))}</span>`;
+    return `<li class="chrow${open ? '' : ' is-locked'}${here ? ' is-here' : ''}">
+      <a class="cell" href="#/r/${slugUrl(story)}/${ch.first + 1}"${here ? ' aria-current="page"' : ''}>
+        <span class="chnum">${ch.number}</span>
+        <span class="cell-main"><span class="cell-title" lang="${esc(story.lang)}">${esc(ch.title.trim() || t('chapter.untitled'))}</span><span class="cell-sub">${esc(t('pages', { n: ch.pageCount }))}</span></span>
+        ${end}
+      </a>
+    </li>`;
+  }).join('');
+  openSheet(
+    `<div class="sheet-head"><h2>${esc(t('reader.chapters'))}</h2><button class="navbtn" data-close aria-label="${esc(t('reader.close'))}">${icon('close')}</button></div>
+     <div class="sheet-body"><ol class="group has-icons chlist rv-list">${rows}</ol></div>`,
+    {
+      label: t('reader.chapters'),
+      onMount(d) {
+        d.querySelector('.is-here')?.scrollIntoView({ block: 'center' });
+        d.addEventListener('click', (e) => { if (e.target.closest('a[href]')) d.close(); });
+      },
+    },
+  );
 }
 
-function renderReader(story, startSlot, { acc = access(story.slug), save = true } = {}) {
+/**
+ * Draws the chapter that holds `pageIndex` (0-based over the whole story) and scrolls
+ * to that page, or to the paywall when the page is not open to this reader.
+ */
+function renderReader(story, pageIndex, { acc = access(story.slug), save = true, to = '' } = {}) {
   cleanupReader?.();
-  let have = acc;
-  let { flow: slots, map } = flowOf(story, have);
-  let at = map[Math.min(Math.max(0, startSlot), map.length - 1)] ?? 0;
+  const chs = chaptersOf(story);
   const total = pageCount(story);
-  const chs = () => chaptersOf(story);
+  const want = Math.max(0, Math.min(Math.floor(Number(pageIndex) || 0), Math.max(0, total - 1)));
+  const { chapter: ch } = chapterOfPage(story, want);
+  const many = chs.length > 1 && !ch.implicit;
+  const prev = many ? chs[ch.number - 2] : null;
+  const next = many ? chs[ch.number] : null;
+  let have = acc;
+  const href = (c) => `#/r/${slugUrl(story)}/${c.first + 1}`;
 
-  app.innerHTML = `<div class="reader" style="--spot:${spot(story)}">
+  app.innerHTML = `<div class="reader rv${many ? ' has-chnav' : ''}" style="--spot:${spot(story)}">
+    <div class="rprog" aria-hidden="true"><i></i></div>
     <header class="rbar rbar-top">
       ${PREVIEW ? '<span class="navbtn" aria-hidden="true"></span>' : `<a class="navbtn" href="#/s/${slugUrl(story)}" data-back aria-label="${esc(t('reader.exit'))}">${icon('back')}</a>`}
-      <p class="rtitle"><b lang="${esc(story.lang)}">${esc(story.title)}</b><span class="rsub"></span></p>
+      <p class="rtitle"><b lang="${esc(story.lang)}">${esc(story.title)}</b><span class="rsub">${esc(many ? chapterName(ch) : story.author || '')}</span></p>
+      ${many ? `<nav class="chnav" aria-label="${esc(t('reader.chapters'))}">
+        ${prev ? `<a class="chnav-b" href="${href(prev)}" data-act="prev-chapter" aria-label="${esc(t('reader.prevChapter'))}">${icon('back', 'icon-s')}</a>` : `<span class="chnav-b is-off" aria-hidden="true">${icon('back', 'icon-s')}</span>`}
+        <button class="chnav-cur" data-act="chapters" aria-haspopup="dialog">${esc(t('chapter.n', { n: ch.number }))}<span class="chnav-of">/${chs.length}</span></button>
+        ${next ? `<a class="chnav-b" href="${href(next)}" data-act="next-chapter" aria-label="${esc(t('reader.nextChapter'))}">${icon('next', 'icon-s')}</a>` : `<span class="chnav-b is-off" aria-hidden="true">${icon('next', 'icon-s')}</span>`}
+      </nav>` : ''}
       <button class="navbtn" data-act="settings" aria-label="${esc(t('reader.settings'))}">${icon('type')}</button>
     </header>
-    <main class="stage" id="stage" aria-roledescription="${esc(t('reader.book'))}">
-      <div class="strip"></div>
-      <p class="sr-only" aria-live="polite" id="reader-live"></p>
-    </main>
-    <footer class="rbar rbar-bottom">
-      <button class="navbtn" data-act="prev" aria-label="${esc(t('reader.prev'))}">${icon('back')}</button>
-      <div class="track-wrap"><div class="track-slot"></div><span class="folio"></span></div>
-      <button class="navbtn" data-act="next" aria-label="${esc(t('reader.next'))}">${icon('next')}</button>
-    </footer>
+    <main class="rv-col" id="stage"></main>
+    <nav class="rdock" aria-label="${esc(t('reader.book'))}">
+      ${many ? `<button class="rdock-b" data-act="chapters" aria-label="${esc(t('reader.chapters'))}">${icon('list', 'icon-s')}<span>${chs.length}</span></button>` : ''}
+      <span class="rdock-page folio" aria-live="polite"></span>
+      <button class="rdock-b" data-act="top" aria-label="${esc(t('reader.toTop'))}">${icon('arrow-up', 'icon-s')}</button>
+      ${next ? `<a class="rdock-b rdock-next" href="${href(next)}" data-act="next-chapter" aria-label="${esc(t('reader.nextChapter'))}">${icon('next', 'icon-s')}</a>` : ''}
+    </nav>
   </div>`;
 
   const root = app.querySelector('.reader');
-  const stage = root.querySelector('#stage');
-  const strip = stage.querySelector('.strip');
-  let lw = 0;
-  let gap = 0;
-  let leaves = [];
-
-  /** Page width and gap: the whole stage on a phone, a page with its neighbours showing on a wide screen. */
-  function measure() {
-    const w = stage.clientWidth || window.innerWidth;
-    if (w >= 900) { lw = Math.min(700, Math.round(w - 260)); gap = 40; }
-    else { lw = w; gap = 0; }
-    root.style.setProperty('--lw', lw + 'px');
-    root.style.setProperty('--gap', gap + 'px');
-    return w;
-  }
-  const offsetFor = (i) => (stage.clientWidth - lw) / 2 - i * (lw + gap);
-
-  function place(i, { animate = true, dx = 0 } = {}) {
-    strip.style.transition = animate && !prefersReducedMotion() ? '' : 'none';
-    strip.style.transform = `translate3d(${offsetFor(i) + dx}px,0,0)`;
-  }
+  const col = root.querySelector('#stage');
+  const folio = root.querySelector('.folio');
+  const bar = root.querySelector('.rprog i');
+  let pages = [];
+  let current = -1;
 
   function build() {
-    strip.innerHTML = slots.map((slot, i) => `<article class="leaf leaf-${slot.type}${slot.opener ? ' leaf-opener' : ''}" data-i="${i}" style="--i:${i}" tabindex="-1">${leafHtml(story, slot, have, i)}</article>`).join('');
-    leaves = [...strip.children];
-    for (const el of leaves) {
-      el.querySelector('.pw-buy')?.addEventListener('click', onBuy);
-      el.querySelector('.pw-whole')?.addEventListener('click', onBuyWhole);
-    }
+    const readable = readableIn(ch, have);
+    const done = readable >= ch.pageCount;
+    col.innerHTML = `${chapterHeadHtml(story, ch, chs)}
+      ${Array.from({ length: readable }, (_, i) => pageHtml(story, ch, i)).join('')}
+      ${done ? '' : paywallHtml(story, ch, chs)}
+      ${chapterEndHtml(story, ch, chs, have, { done })}`;
+    pages = [...col.querySelectorAll('.rpage')];
+    col.querySelector('.pw-buy')?.addEventListener('click', onBuy);
+    col.querySelector('.pw-whole')?.addEventListener('click', onBuyWhole);
+    root.dataset.slot = done ? 'page' : 'paywall';
   }
 
-  function paint({ animate = true } = {}) {
-    const slot = slots[at];
-    place(at, { animate });
-    leaves.forEach((el, i) => {
-      const on = i === at;
-      el.classList.toggle('is-current', on);
-      el.classList.toggle('is-near', Math.abs(i - at) === 1);
-      el.inert = !on;
-      if (on) el.removeAttribute('aria-hidden'); else el.setAttribute('aria-hidden', 'true');
-    });
-    const list = chs();
-    const ch = list[slot.ci ?? 0];
-    const pageNo = slot.type === 'page' ? slot.index + 1 : Math.min(slot.index, total);
-    const named = list.length > 1 && slot.type === 'paywall';
-    const folio = slot.type === 'end'
-      ? t('reader.end')
-      : named
-        ? t('chapter.of', { n: (slot.ci ?? 0) + 1, total: list.length })
-        : t('reader.pageOf', { n: pageNo, total });
-    root.querySelector('.folio').textContent = folio;
-    root.querySelector('#reader-live').textContent = folio;
-    root.querySelector('.rsub').textContent = list.length > 1 && ch && !ch.implicit
-      ? `${t('chapter.n', { n: ch.number })}${ch.title.trim() ? ' · ' + ch.title.trim() : ''}`
-      : folio;
-    const read = Math.min(slot.index + (slot.type === 'page' ? 1 : 0), total);
-    root.querySelector('.track-slot').innerHTML = trackHtml(story, have, read);
-    root.querySelector('.rbar [data-act=prev]').disabled = at === 0;
-    root.querySelector('.rbar [data-act=next]').disabled = at === slots.length - 1;
-    root.dataset.slot = slot.type;
-    if (slot.type === 'paywall') root.classList.remove('immersive');
+  /** The page under the reading line (a third of the way down), its number, the progress bar. */
+  function sync() {
+    const line = window.innerHeight * 0.34;
+    let at = 0;
+    for (let i = 0; i < pages.length; i++) if (pages[i].getBoundingClientRect().top <= line) at = i;
+    const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    // at the very bottom the last open page counts as read, however short it is
+    const end = col.querySelector('#paywall') ? null : col.querySelector('.rv-end');
+    if (pages.length && window.scrollY >= max - 2 && (!end || end.getBoundingClientRect().top < window.innerHeight)) at = pages.length - 1;
+    bar.style.width = `${Math.min(100, (window.scrollY / max) * 100)}%`;
+    const pw = col.querySelector('#paywall');
+    const onPaywall = pw && (!pages.length || pw.getBoundingClientRect().top < line);
+    folio.textContent = onPaywall ? t(ch.implicit ? 'paywall.title' : 'paywall.chapterTitle') : pages.length ? t('reader.pageOf', { n: at + 1, total: ch.pageCount }) : '';
+    if (onPaywall) root.classList.remove('immersive');
+    if (!pages.length || at === current) return;
+    current = at;
+    const idx = Number(pages[at].dataset.page);
     if (save && !PREVIEW) {
-      if (slot.type === 'page') progress.set(story.slug, slot.index, total, { chapter: (slot.ci ?? 0) + 1, chapters: list.length });
-      history.replaceState(history.state, '', `#/r/${slugUrl(story)}/${slot.index + 1}`);
+      progress.set(story.slug, idx, total, { chapter: ch.number, chapters: chs.length });
+      history.replaceState(history.state, '', `#/r/${slugUrl(story)}/${idx + 1}`);
     }
   }
 
-  function go(delta) {
-    const next = at + delta;
-    if (next < 0 || next >= slots.length) { place(at); return false; }
-    at = next;
-    paint();
-    return true;
+  function scrollToTarget(target, smooth = false) {
+    const el = target === 'paywall' ? col.querySelector('#paywall') : target > ch.first ? col.querySelector(`#pg-${target + 1}`) : null;
+    if (!el) { window.scrollTo(0, 0); return; }
+    const y = el.getBoundingClientRect().top + window.scrollY - (root.querySelector('.rbar-top').offsetHeight + 12);
+    window.scrollTo({ top: Math.max(0, y), behavior: smooth && !prefersReducedMotion() ? 'smooth' : 'auto' });
   }
 
-  /** The one authored moment: the lock springs open, then the strip turns to the page it opened. */
-  async function openUp(page) {
-    const lock = leaves[at]?.querySelector('.pw-lock');
+  /** The one authored moment: the lock springs open, then the opened pages appear in place. */
+  async function openUp() {
+    const lock = col.querySelector('.pw-lock');
     if (lock && !prefersReducedMotion()) {
       lock.querySelector('.ic-shut')?.remove();
       lock.querySelector('.ic-open')?.setAttribute('style', 'display:block');
       lock.animate([{ transform: 'scale(0.8)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
       await new Promise((res) => setTimeout(res, 560));
     }
+    const first = ch.first + readableIn(ch, have);
     have = access(story.slug);
-    ({ flow: slots, map } = flowOf(story, have));
-    at = map[clampReadable(story, page, have)] ?? 0;
     renderTabbar();
     build();
-    // start one page back and turn forward, so the page that opened arrives the usual way
-    place(Math.max(0, at - 1), { animate: false });
-    strip.getBoundingClientRect();
-    paint();
+    current = -1;
+    scrollToTarget(first, true);
+    sync();
   }
 
   async function onBuy(e) {
     const btn = e.currentTarget;
-    const list = chs();
-    const ch = list[slots[at].ci ?? 0];
     btn.disabled = true;
     // A story with no chapters is bought whole, and that record is the one the
     // reader already had before chapters existed.
-    if (list.length === 1 && list[0].implicit) {
+    if (ch.implicit) {
       const ok = await buyWholeStory(story);
       btn.disabled = false;
-      if (ok) await openUp(ch.first + ch.freeUntil);
+      if (ok) await openUp();
       return;
     }
     let r = unlockChapter({ wallet, unlocks, story, chapter: ch });
@@ -1414,117 +1429,72 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
     btn.disabled = false;
     if (r.status === 'short') { toast(i18n.tp('paywall.short', r.need)); return; }
     toast(t('buy.chapterDone'));
-    await openUp(ch.first + ch.freeUntil);
+    await openUp();
   }
 
   async function onBuyWhole(e) {
     const btn = e.currentTarget;
-    const ch = chs()[slots[at].ci ?? 0];
     btn.disabled = true;
     const ok = await buyWholeStory(story);
     btn.disabled = false;
-    if (!ok) return;
-    await openUp(ch.first + ch.freeUntil);
+    if (ok) await openUp();
   }
 
-  // Taps: a neighbouring page turns to it; on the page, the left third goes back, the
-  // right third forward, the middle shows or hides the bars.
-  stage.addEventListener('click', (e) => {
-    if (e.target.closest('a, button, input, label, .pw-sheet')) return;
+  // A tap on the text shows or hides the bars.
+  col.addEventListener('click', (e) => {
+    if (e.target.closest('a, button, input, label, .pw-sheet, .rv-end')) return;
     if (String(getSelection?.() || '').length) return;
-    const leaf = e.target.closest('.leaf');
-    const i = leaf ? Number(leaf.dataset.i) : at;
-    if (leaf && i !== at) { go(i - at); return; }
-    const r = (leaves[at] || stage).getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width;
-    if (x < 0.3) go(-1);
-    else if (x > 0.7) go(1);
-    else if (root.dataset.slot !== 'paywall') root.classList.toggle('immersive');
+    if (col.querySelector('#paywall')?.getBoundingClientRect().top < window.innerHeight * 0.34) return;
+    root.classList.toggle('immersive');
   });
-
-  // Swipes (touch and pen): the strip follows the finger, then settles. Vertical
-  // movement scrolls the page instead.
-  let sx = 0, sy = 0, st = 0, tracking = false, dragging = false;
-  const resist = (dx) => {
-    const atStart = at === 0 && dx > 0;
-    const atEnd = at === slots.length - 1 && dx < 0;
-    return atStart || atEnd ? dx * 0.28 : dx;
-  };
-  stage.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' || e.target.closest('.pw-sheet button, .pw-sheet a')) return;
-    tracking = true; dragging = false; sx = e.clientX; sy = e.clientY; st = performance.now();
-  });
-  stage.addEventListener('pointermove', (e) => {
-    if (!tracking) return;
-    const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (!dragging && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      dragging = true;
-      root.classList.add('is-dragging');
-    }
-    if (dragging) place(at, { animate: false, dx: resist(dx) });
-  });
-  const endSwipe = (e) => {
-    if (!tracking) return;
-    tracking = false;
-    root.classList.remove('is-dragging');
-    const dx = e.clientX - sx, dy = e.clientY - sy;
-    const speed = Math.abs(dx) / Math.max(1, performance.now() - st);
-    const far = Math.abs(dx) > Math.min(64, lw * 0.18) || (Math.abs(dx) > 24 && speed > 0.45);
-    if (Math.abs(dx) > Math.abs(dy) * 1.2 && far) {
-      // A swipe may be followed by a click on the same spot; swallow only that one, and
-      // only briefly, since a drag usually fires no click and the next tap must still work.
-      const swallow = (ev) => ev.stopImmediatePropagation();
-      stage.addEventListener('click', swallow, { capture: true, once: true });
-      setTimeout(() => stage.removeEventListener('click', swallow, { capture: true }), 400);
-      go(dx < 0 ? 1 : -1);
-    } else if (dragging) place(at);
-    dragging = false;
-  };
-  stage.addEventListener('pointerup', endSwipe);
-  stage.addEventListener('pointercancel', () => { tracking = false; root.classList.remove('is-dragging'); if (dragging) place(at); dragging = false; });
-
-  // A sideways swipe on a trackpad turns one page per gesture.
-  let wheelSum = 0, wheelLock = 0;
-  stage.addEventListener('wheel', (e) => {
-    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
-    e.preventDefault();
-    const now = performance.now();
-    if (now < wheelLock) return;
-    wheelSum += e.deltaX;
-    if (Math.abs(wheelSum) > 60) {
-      go(wheelSum > 0 ? 1 : -1);
-      wheelSum = 0;
-      wheelLock = now + 450;
-    }
-  }, { passive: false });
 
   root.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]');
-    if (!a || a.closest('.leaf')) return;
-    if (a.dataset.act === 'prev') go(-1);
-    if (a.dataset.act === 'next') go(1);
+    if (!a) return;
     if (a.dataset.act === 'settings') openReaderSettings();
+    if (a.dataset.act === 'chapters') openChapterList(story, ch);
+    if (a.dataset.act === 'top') window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   });
 
-  const onKey = (e) => {
-    if (document.querySelector('dialog[open]')) return;
-    if (['ArrowRight', 'PageDown'].includes(e.key) || (e.key === ' ' && !e.shiftKey)) { e.preventDefault(); go(1); }
-    if (['ArrowLeft', 'PageUp'].includes(e.key) || (e.key === ' ' && e.shiftKey)) { e.preventDefault(); go(-1); }
-    if (e.key === 'Home') { e.preventDefault(); go(-at); }
+  // Scrolling down hides the bars, scrolling up brings them back.
+  let lastY = window.scrollY;
+  let ticking = false;
+  const onScroll = () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      const y = window.scrollY;
+      if (y > lastY + 6 && y > 120) root.classList.add('immersive');
+      else if (y < lastY - 6) root.classList.remove('immersive');
+      lastY = y;
+      sync();
+    });
   };
-  const onResize = () => { measure(); place(at, { animate: false }); };
+
+  const onKey = (e) => {
+    if (document.querySelector('dialog[open]') || e.target.closest?.('input, textarea')) return;
+    if (e.key === 'ArrowRight' && next) { e.preventDefault(); location.hash = href(next); }
+    if (e.key === 'ArrowLeft' && prev) { e.preventDefault(); location.hash = href(prev); }
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
   document.addEventListener('keydown', onKey);
-  window.addEventListener('resize', onResize);
   cleanupReader = () => {
+    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('resize', onScroll);
     document.removeEventListener('keydown', onKey);
-    window.removeEventListener('resize', onResize);
     cleanupReader = null;
   };
 
-  measure();
   build();
-  paint({ animate: false });
-  window.scrollTo(0, 0);
+  const open = want < ch.first + readableIn(ch, have);
+  requestAnimationFrame(() => {
+    // A chapter closed from its first page opens at its top: the title, then the paywall.
+    scrollToTarget(readableIn(ch, have) === 0 ? 0 : to === 'paywall' || !open ? 'paywall' : want);
+    lastY = window.scrollY;
+    sync();
+  });
 }
 
 async function viewReader(slug, pageParam) {
@@ -1532,7 +1502,7 @@ async function viewReader(slug, pageParam) {
   if (!s) return viewNotFound();
   const acc = access(slug);
   const want = Math.max(1, parseInt(pageParam, 10) || 1) - 1;
-  renderReader(s, clampReadable(s, want, acc), { acc });
+  renderReader(s, want, { acc });
 }
 
 /* Reading settings: the page colour and the text size. */
@@ -1544,6 +1514,7 @@ function openReaderSettings() {
     `<div class="sheet-head"><h2>${esc(t('reader.settings'))}</h2><button class="navbtn" data-close aria-label="${esc(t('reader.close'))}">${icon('close')}</button></div>
      <div class="sheet-body settings">
        <fieldset class="fset"><legend class="group-h">${esc(t('theme.label'))}</legend><div class="themes">${READ_THEMES.map(swatch).join('')}</div></fieldset>
+       <fieldset class="fset"><legend class="group-h">${esc(t('reader.face'))}</legend><div class="faces">${['serif', 'sans'].map((f) => `<label class="face face-${f}"><input type="radio" name="face" value="${f}"${(prefs.get().face === 'sans' ? 'sans' : 'serif') === f ? ' checked' : ''}><span class="face-sample" aria-hidden="true">Аа</span><span>${esc(t('reader.' + f))}</span></label>`).join('')}</div></fieldset>
        <h3 class="group-h">${esc(t('reader.font'))}</h3>
        <div class="stepper">
          <button data-font="-1" aria-label="${esc(t('reader.smaller'))}">${icon('minus')}</button>
@@ -1556,6 +1527,7 @@ function openReaderSettings() {
       onMount(d) {
         d.addEventListener('change', (e) => {
           if (e.target.name === 'theme') { prefs.set({ theme: e.target.value }); setTheme(e.target.value); }
+          if (e.target.name === 'face') { prefs.set({ face: e.target.value }); document.documentElement.dataset.face = e.target.value; }
         });
         d.addEventListener('click', (e) => {
           const b = e.target.closest('[data-font]');
@@ -1930,16 +1902,15 @@ function startPreview() {
     // unless it is showing the paywall on purpose.
     const ch = chs[Math.min(Math.max(0, msg.chapter ?? 0), chs.length - 1)] || chs[0];
     if (wantPaywall) {
-      // Everything opens except the chapter being shown, so the workshop sees that
+      // Everything opens except the first paid chapter, so the workshop sees that
       // chapter's own paywall and nothing else in the way.
       const locked = chs.find((c) => !c.free) || ch;
       const acc = { owned: false, unlocked: chs.filter((c) => c !== locked).map((c) => c.id) };
-      const at = readerSlots(s, acc).findIndex((x) => x.type === 'paywall' && x.chapter === locked.id);
-      renderReader(s, Math.max(0, at), { acc, save: false });
+      renderReader(s, locked.first + Math.min(locked.freeUntil, Math.max(0, locked.pageCount - 1)), { acc, save: false, to: 'paywall' });
       return;
     }
     const page = ch.first + Math.min(Math.max(0, msg.page || 0), Math.max(0, ch.pageCount - 1));
-    renderReader(s, clampReadable(s, page, true), { acc: { owned: true, unlocked: [] }, save: false });
+    renderReader(s, page, { acc: { owned: true, unlocked: [] }, save: false });
   });
   parent.postMessage({ type: 'pagelark:preview-ready' }, location.origin);
 }
