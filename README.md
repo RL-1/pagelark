@@ -1,6 +1,6 @@
 # Pagelark
 
-Illustrated stories read page by page on a phone, published as chapters. The first chapters (or the first pages of a story with no chapters) are free; the rest open with coins, bought in packs. Payments and coins are **test-only** for now — no money moves, and nothing on the site pretends otherwise.
+Illustrated stories read page by page on a phone, published as chapters. The first chapters (or the first pages of a story with no chapters) are free; the rest open with coins, which come from a monthly reading plan or from packs. Payments and coins are **test-only** for now — no money moves, and nothing on the site pretends otherwise.
 
 The whole thing is a static site (HTML, CSS, plain JavaScript modules, no build step) that runs on GitHub Pages. The admin («мастерская») lives on the same site at `/admin/` and publishes by committing files to the GitHub repository straight from the browser.
 
@@ -91,6 +91,25 @@ Each story also has a **type** (Рассказ, Повесть or Роман, sh
 
 Unlocking spends **coins** from the reader's wallet (browser-only, test mode). A whole-story purchase opens every chapter, including chapters published later. Purchases made before chapters existed still count: it is the same record.
 
+### The coin economy
+
+One coin is the only currency. Coins come two ways, and every step makes a coin cheaper than the one before it (`coinLadder()` in `js/core/plans.js`; `tests/plans.test.mjs` fails if a step stops being cheaper):
+
+| Way | Coins | Price | ¢ per coin | vs. the smallest pack |
+|---|---|---|---|---|
+| Pack | 60 | $0.99 | 1.65 | base |
+| Pack | 200 | $2.99 | 1.50 | −9% |
+| Pack | 450 | $6.49 | 1.44 | −12% |
+| Pack | 1000 | $12.99 | 1.30 | −21% |
+| Plan «Читатель» | 250 a month | $2.99/mo (first month $0.99) | 1.20 | −27% |
+| Plan «Запойный» | 650 a month | $6.99/mo | 1.08 | −34% |
+| Plan «Коллекционер» | 1500 a month | $14.99/mo | 1.00 | −39% |
+
+- A plan's coins arrive on the day it starts and then monthly (yearly plans too); a yearly plan costs ten months. While a plan is active every pack gets +10 / +20 / +30% on top.
+- Moving up starts the new plan at once; moving down or cancelling waits for the end of the paid period. Coins never expire, and chapters once opened stay open.
+- The plans page explains all of this under «Как устроены монеты», with the same ladder drawn as bars.
+- Everything is test-only: the prices are what a real checkout would charge; nothing is charged.
+
 Each story also carries a **status** — `ongoing` or `complete` (в процессе / завершено) — shown as a badge and filterable in the catalog.
 
 ### Data format (version 2)
@@ -175,7 +194,7 @@ Before you publish, the workshop shows every story that will appear with its cov
 
 ## Real payments later
 
-Money can enter in exactly one place: the reader buys a pack of coins. Coins then unlock a chapter or a whole story, and that part never touches the provider — it is the wallet spending what is in it. The pack purchase goes through a small provider interface (`js/core/payments.js`): a provider has `purchase({ sku, title, coins, price, currency })` and returns `paid`, `cancelled` or `failed`. Today the only provider is the test one, whose packs carry no money price at all, because this site has none to quote.
+Money can enter two ways: the reader buys a pack of coins, or takes a reading plan (`js/core/plans.js`). Coins then unlock a chapter or a whole story, and that part never touches the provider — it is the wallet spending what is in it. Both purchases go through one small provider interface (`js/core/payments.js`): a provider has `purchase({ sku, kind, title, coins, price, currency })` and returns `paid`, `cancelled` or `failed`. Today the only provider is the test one: it shows the checkout with the USD price a real one would charge, and charges nothing.
 
 To take real money the paid pages must stop being public files, which means adding a small server, and the wallet balance must move to that server too — a balance kept in the browser is a balance the reader can edit. Options, from least to most work:
 

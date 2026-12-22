@@ -25,7 +25,7 @@ const LS_PUB = 'pagelark:publish';
 const LS_TOKEN = 'pagelark:token';
 const LS_VIEW = 'pagelark:admin-view';
 const ACCENTS = ['#2c6f7b', '#b0501f', '#74386f', '#a5482e', '#3e5c2b', '#2f4c8c', '#8a5a12'];
-const THEMES = ['dark', 'light', 'sepia'];
+const THEMES = ['light', 'dark', 'sepia'];
 
 const i18n = createI18n(localStorage.getItem(LS_LANG) || detectLang());
 const t = i18n.t;
@@ -46,14 +46,14 @@ const state = {
   view: 'edit',
   // On a phone the rail and the editor are one pane at a time.
   pane: 'edit',
-  theme: THEMES.includes(saved.theme) ? saved.theme : 'dark',
+  theme: THEMES.includes(saved.theme) ? saved.theme : 'light',
   preview: saved.preview !== false,
   previewPaywall: false,
   pub: { phase: 'idle', plan: null, steps: [], result: null, error: '' },
 };
 
 function setTheme(theme) {
-  state.theme = THEMES.includes(theme) ? theme : 'dark';
+  state.theme = THEMES.includes(theme) ? theme : 'light';
   document.documentElement.dataset.theme = state.theme;
 }
 function saveView() {

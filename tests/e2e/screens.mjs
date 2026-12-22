@@ -11,7 +11,7 @@ import { launch } from './browser.mjs';
 import { startStatic } from '../../dev/server.mjs';
 import { fixtureSiteFiles, emptySiteFiles, sparseSiteFiles } from '../fixtures/library.mjs';
 
-const OUT = process.argv[2] || join(homedir(), 'Downloads/claude-2026-12-20/pagelark-v8');
+const OUT = process.argv[2] || join(homedir(), 'Downloads/claude-2026-12-22/pagelark-v9');
 mkdirSync(OUT, { recursive: true });
 const servers = [];
 async function site(overlay) {
@@ -119,8 +119,8 @@ async function phoneSet(width, theme, { full = true } = {}) {
     await sheet(p, '[data-act=settings]'); await shot(p, `${tag}-reader-aa-sheet`);
     await open(p, FX + '/#/r/posledniy-parom/1'); await shot(p, `${tag}-reader-opening`);
     await open(p, FX + '/#/r/nochnoy-tramvay/3');
-    await p.keyboard.press('ArrowRight'); await p.waitForSelector('.leaf-chapter'); await p.waitForTimeout(400);
-    await shot(p, `${tag}-reader-chapter-card`);
+    await p.keyboard.press('ArrowRight'); await p.waitForSelector('.leaf.is-current'); await p.waitForTimeout(500);
+    await shot(p, `${tag}-reader-next-chapter`);
   }
   await open(p, FX + '/#/r/posledniy-parom/5', 1100);
   await shot(p, `${tag}-paywall`);

@@ -1,69 +1,69 @@
 @import url('../fonts/fonts.css');
 
-/* Pagelark: ink, light and dots.
-   A deep black ground with a fine dot field behind the hero of each screen, one
-   lit object per screen (a cover in its own light, a balance, a price), and light
-   instead of boxes: depth comes from glow and tone, not from outlines.
-   Two colours have jobs and nothing else does. Lumen (indigo) is light: the glow
-   of the vault and the one luminous button where money is spent. Ember is money's
-   mark: the coin, the lock and the hatched dots of the paid part.
-   The dot gauge (.meter) counts pages: filled = free or read, hollow = still ahead,
-   hatched = behind the paywall; dot numerals (.dnum) set the big figures. */
+/* Pagelark workshop (admin), v9: the reader's system on a work surface.
+   A warm white ground, ink text, Inter light for big titles and Inter for the rest,
+   black pill buttons, pale grey trays for groups and fields (a field turns white with
+   a ring when it has focus). Colour has two jobs: the test-money orange marks what
+   costs coins (the lock, the paid part), and the story's own spot colour lights its
+   preview. The vault, where publishing happens, is the one dark panel, with a warm orb.
+   Dark and sepia stay as options for late work. */
 
 :root {
   --serif: 'Literata', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-  --sans: 'Onest', -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
-  /* dark (default): the showcase */
-  --bg: #050506;
-  --bg-raise: #0f0f11;
-  --surface: #121214;
-  --surface-2: #1d1d20;
-  --surface-3: #28282c;
-  --line: rgba(255, 255, 255, 0.07);
-  --line-2: rgba(255, 255, 255, 0.15);
-  --text: #f5f4f2;
-  --muted: #a3a2a8;
-  --faint: #737278;
+  /* light (default) */
+  --bg: #fdfcfc;
+  --bg-raise: #ffffff;
+  --surface: #f5f3f1;
+  --surface-2: #ebe8e4;
+  --surface-3: #dedad5;
+  --tray-on: #ffffff;
+  --line: rgba(12, 10, 9, 0.08);
+  --line-2: rgba(12, 10, 9, 0.17);
+  --text: #0c0a09;
+  --muted: #6f6a64;
+  --faint: #a39e97;
 
   /* the dot field behind hero areas (never behind reading text) */
-  --dot-c: rgba(255, 255, 255, 0.11);
+  --dot-c: rgba(12, 10, 9, 0.1);
   --dot-step: 13px;
 
-  /* the vault: the lit panel where money happens. Dark in every theme. */
-  --vault: #0a0914;
-  --vault-ink: #f5f4f2;
-  --vault-muted: #aeaacb;
-  --vault-line: rgba(196, 188, 255, 0.17);
-  --vault-glow: 104, 86, 255;
+  /* the vault: the lit panel where publishing happens. Dark in every theme. */
+  --vault: #0c0a09;
+  --vault-ink: #fdfcfc;
+  --vault-muted: #b3ada6;
+  --vault-line: rgba(253, 252, 252, 0.16);
+  --vault-glow: 255, 122, 61;
 
   /* the solid pill: the ground's opposite */
-  --solid: #f5f4f2;
-  --solid-ink: #0b0b0c;
-  --solid-hover: #ffffff;
+  --solid: #0c0a09;
+  --solid-ink: #ffffff;
+  --solid-hover: #2a2725;
 
-  /* Lumen: light. The vault's glow and the one luminous button where money is spent. */
-  --lumen: #6a5bff;
-  --lumen-top: #8577ff;
-  --lumen-bottom: #4c3be6;
+  /* the one button where something goes out (publish): ink, lit by a warm glow */
+  --lumen: #0c0a09;
+  --lumen-top: #2a2725;
+  --lumen-bottom: #0c0a09;
   --lumen-ink: #ffffff;
-  --lumen-text: #aea5ff;
-  --lumen-shade: 18, 8, 90;
+  --lumen-text: #0c0a09;
+  --lumen-shade: 0, 0, 0;
 
-  /* Ember: money's mark — the coin, the lock, the hatched paid dots */
-  --ember: #ff7a3d;
-  --ember-text: #ff9254;
-  --ember-ink: #1a0a03;
+  /* money's mark: the lock and the paid part (the coin draws its own gold) */
+  --ember: #ff6a2b;
+  --ember-text: #c2410c;
+  --ember-ink: #ffffff;
 
   /* the workshop's one semantic colour: something is wrong or about to be destroyed */
-  --danger: #ff6f61;
+  --danger: #c4231a;
 
-  --scrim: rgba(8, 8, 9, 0.74);
-  --focus: #8fb8ff;
+  --scrim: rgba(12, 10, 9, 0.5);
+  --focus: #0c0a09;
+  --ring: 0 0 0 0.5px rgba(12, 10, 9, 0.14), 0 1px 1px rgba(12, 10, 9, 0.04), 0 2px 4px rgba(12, 10, 9, 0.04);
 
-  --page: #0b0b0c;
-  --page-ink: #e8e6e3;
-  --page-muted: #98969a;
+  --page: #fdfcfc;
+  --page-ink: #1c1917;
+  --page-muted: #6f6a64;
 
   --spot: #c4583a;
 
@@ -77,9 +77,9 @@
   --r-lit: 18px;
   --r-group: 24px;
 
-  --shadow-cover: 0 2px 4px rgba(0, 0, 0, 0.3), 0 18px 34px -22px rgba(0, 0, 0, 0.85);
-  --shadow-lit: 0 1px 2px rgba(0, 0, 0, 0.4), 0 30px 60px -26px rgba(0, 0, 0, 0.9);
-  --shadow-pop: 0 2px 6px rgba(0, 0, 0, 0.3), 0 28px 60px -24px rgba(0, 0, 0, 0.8);
+  --shadow-cover: 0 1px 2px rgba(28, 20, 12, 0.12), 0 14px 30px -14px rgba(28, 20, 12, 0.38);
+  --shadow-lit: 0 1px 2px rgba(28, 20, 12, 0.1), 0 30px 56px -28px rgba(28, 20, 12, 0.45);
+  --shadow-pop: 0 1px 2px rgba(28, 20, 12, 0.06), 0 24px 60px -24px rgba(28, 20, 12, 0.3);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -87,47 +87,54 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --gutter: 18px;
 
-  color-scheme: dark;
+  color-scheme: light;
 }
 
-:root[data-theme='light'] {
-  --bg: #f1efeb;
-  --bg-raise: #faf9f6;
-  --surface: #faf9f6;
-  --surface-2: #e5e3dd;
-  --surface-3: #d9d6cf;
-  --line: rgba(20, 18, 16, 0.08);
-  --line-2: rgba(20, 18, 16, 0.18);
-  --text: #141418;
-  --muted: #55535a;
-  --faint: #7c7980;
-  --dot-c: rgba(20, 18, 30, 0.12);
+/* dark: for late work */
+:root[data-theme='dark'] {
+  --bg: #0b0a09;
+  --bg-raise: #171614;
+  --surface: #171614;
+  --surface-2: #22201d;
+  --surface-3: #2e2b27;
+  --tray-on: #34302b;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-2: rgba(255, 255, 255, 0.16);
+  --text: #f5f3f0;
+  --muted: #a39e97;
+  --faint: #6f6a64;
+  --dot-c: rgba(255, 255, 255, 0.1);
 
-  --solid: #141418;
-  --solid-ink: #f8f7f4;
-  --solid-hover: #000000;
+  --vault: #171614;
+  --vault-line: rgba(253, 252, 252, 0.14);
 
-  --lumen: #5443f0;
-  --lumen-top: #6f60ff;
-  --lumen-bottom: #4331e0;
-  --lumen-text: #4a39d9;
+  --solid: #f5f3f0;
+  --solid-ink: #0b0a09;
+  --solid-hover: #ffffff;
 
-  --ember: #d9490d;
-  --ember-text: #a93806;
-  --ember-ink: #fff6f1;
-  --danger: #a3241a;
+  --lumen: #f5f3f0;
+  --lumen-top: #ffffff;
+  --lumen-bottom: #e7e3de;
+  --lumen-ink: #0b0a09;
+  --lumen-text: #f5f3f0;
 
-  --scrim: rgba(14, 12, 12, 0.72);
-  --focus: #1a5ca8;
+  --ember: #ff7a3d;
+  --ember-text: #ff9254;
+  --ember-ink: #1a0a03;
+  --danger: #ff6f61;
 
-  --page: #fbfaf7;
-  --page-ink: #1b1a1d;
-  --page-muted: #64616a;
+  --scrim: rgba(0, 0, 0, 0.66);
+  --focus: #f5f3f0;
+  --ring: 0 0 0 0.5px rgba(255, 255, 255, 0.12);
 
-  --shadow-cover: 0 2px 4px rgba(26, 20, 14, 0.1), 0 18px 32px -22px rgba(26, 20, 14, 0.5);
-  --shadow-lit: 0 1px 2px rgba(26, 20, 14, 0.12), 0 30px 56px -28px rgba(26, 20, 14, 0.55);
-  --shadow-pop: 0 2px 8px rgba(26, 20, 14, 0.08), 0 28px 60px -26px rgba(26, 20, 14, 0.4);
-  color-scheme: light;
+  --page: #12110f;
+  --page-ink: #e8e6e3;
+  --page-muted: #98938c;
+
+  --shadow-cover: 0 2px 4px rgba(0, 0, 0, 0.3), 0 18px 34px -22px rgba(0, 0, 0, 0.85);
+  --shadow-lit: 0 1px 2px rgba(0, 0, 0, 0.4), 0 30px 60px -26px rgba(0, 0, 0, 0.9);
+  --shadow-pop: 0 2px 6px rgba(0, 0, 0, 0.3), 0 28px 60px -24px rgba(0, 0, 0, 0.8);
+  color-scheme: dark;
 }
 
 :root[data-theme='sepia'] {
@@ -355,7 +362,7 @@ input { caret-color: var(--text); }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 -3px 8px rgba(var(--lumen-shade), 0.35), 0 14px 34px -12px rgba(var(--vault-glow), 0.85);
 }
 .btn-lumen:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 8px rgba(var(--lumen-shade), 0.3), 0 16px 40px -10px rgba(var(--vault-glow), 1); filter: brightness(1.06); }
-.btn-lumen .price .icon-s { color: currentColor; --coin-cut: var(--lumen-bottom); }
+
 /* A pill with a round light inside it at the far end, holding the action's glyph. */
 .btn-orb { position: relative; min-height: 58px; padding: 0 64px; }
 .btn-orb .orb {
@@ -439,11 +446,11 @@ input { caret-color: var(--text); }
 .on-vault { --ember-text: #ff9a5e; }
 
 /* Segmented control (theme, language) */
-.segmented { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface-2); border-radius: var(--r-pill); padding: 4px; gap: 4px; }
+.segmented { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border-radius: var(--r-pill); padding: 4px; gap: 4px; }
 .segmented label { position: relative; }
 .segmented input { position: absolute; opacity: 0; }
 .segmented span { display: grid; place-items: center; min-height: 38px; padding: 0 6px; border-radius: var(--r-pill); font-size: 13.5px; cursor: pointer; text-align: center; transition: background-color 160ms, color 160ms; }
-.segmented input:checked + span { background: var(--solid); color: var(--solid-ink); font-weight: 600; }
+.segmented input:checked + span { background: var(--tray-on); color: var(--text); font-weight: 600; box-shadow: var(--ring); }
 .segmented input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* Bottom sheet built on <dialog>. */

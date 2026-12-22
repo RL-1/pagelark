@@ -151,7 +151,7 @@ body { background: var(--bg); color: var(--text); }
 .aback { display: none; }
 .ahead { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
 .ahead-title { display: flex; align-items: baseline; gap: 14px; min-width: 0; flex-wrap: wrap; }
-.ahead h1 { margin: 0; font: 500 29px/1.15 var(--sans); letter-spacing: -0.035em; overflow-wrap: anywhere; }
+.ahead h1 { margin: 0; font: 300 32px/1.12 var(--sans); letter-spacing: -0.04em; overflow-wrap: anywhere; }
 .asaved { font: 500 12.5px/1 var(--sans); color: var(--muted); white-space: nowrap; }
 .asaved.is-saving { color: var(--text); }
 .ahead-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -164,7 +164,7 @@ body { background: var(--bg); color: var(--text); }
   font: 500 13px/1 var(--sans); color: var(--muted); cursor: pointer; white-space: nowrap;
   transition: background-color 160ms, color 160ms;
 }
-.aseg input:checked + span { background: var(--solid); color: var(--solid-ink); font-weight: 600; }
+.aseg input:checked + span { background: var(--tray-on); color: var(--text); font-weight: 600; box-shadow: var(--ring); }
 .aseg input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .aproblems {
@@ -175,15 +175,15 @@ body { background: var(--bg); color: var(--text); }
 .aproblems .icon-s { color: var(--danger); margin-top: 2px; flex: none; }
 .aproblems b { color: var(--danger); }
 
-.atabs { display: flex; gap: 8px; margin-bottom: 22px; }
+.atabs { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 22px; border-radius: var(--r-pill); background: var(--surface); }
 .atabs button {
-  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 18px; border: 0;
-  border-radius: var(--r-pill); background: var(--surface); color: var(--muted);
+  display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 16px; border: 0;
+  border-radius: var(--r-pill); background: transparent; color: var(--muted);
   font: 600 14px/1 var(--sans); letter-spacing: -0.02em; cursor: pointer;
   transition: background-color 160ms, color 160ms;
 }
 .atabs button:hover { color: var(--text); }
-.atabs button[aria-selected='true'] { background: var(--solid); color: var(--solid-ink); }
+.atabs button[aria-selected='true'] { background: var(--tray-on); color: var(--text); box-shadow: var(--ring); }
 .atab-count { font-variant-numeric: tabular-nums; opacity: 0.6; }
 
 /* ---------- Readiness: what is filled in, what is still missing ---------- */
