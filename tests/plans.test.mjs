@@ -7,12 +7,17 @@ import { TestPaymentProvider, buyCoins } from '../js/core/payments.js';
 import {
   PLANS, PACKS, planById, planPrice, monthlyEquivalent, topUpBonus, addMonths,
   createPlanStore, changeKind, chargeFor, choosePlan, accruePlan, daysUntil,
+  coinLadder, savingPct, centsPerCoin,
 } from '../js/core/plans.js';
 
 function fakeStorage() {
   const m = new Map();
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
 }
+
+const R = planById('reader').coins;
+const A = planById('avid').coins;
+const C = planById('collector').coins;
 
 const T0 = Date.UTC(2026, 0, 31, 12); // 31 January: the month-end case on the very first step
 const yes = new TestPaymentProvider({ confirm: async () => true });
@@ -36,8 +41,18 @@ test('prices: yearly is ten months, plans grow in coins and bonus, one popular p
   for (let i = 1; i < PACKS.length; i++) assert.ok(PACKS[i].coins / PACKS[i].price > PACKS[i - 1].coins / PACKS[i - 1].price);
   assert.equal(planById('nope').id, 'free');
   assert.equal(topUpBonus('free', 150), 0);
-  assert.equal(topUpBonus('avid', 150), 30);
+  assert.equal(topUpBonus('avid', 200), 40);
   assert.equal(topUpBonus('collector', 55), 16);
+});
+
+test('the coin ladder: every step from the smallest pack to the biggest plan makes a coin cheaper', () => {
+  const ladder = coinLadder();
+  assert.equal(ladder.length, PACKS.length + PLANS.filter((p) => p.month > 0).length);
+  for (let i = 1; i < ladder.length; i++) assert.ok(ladder[i].cents < ladder[i - 1].cents, `${ladder[i].id} beats ${ladder[i - 1].id}`);
+  assert.equal(ladder[0].saving, 0, 'the smallest pack is the base');
+  assert.ok(ladder.at(-1).saving > 30);
+  assert.equal(centsPerCoin(1, 0), 0);
+  assert.equal(savingPct(PACKS[0].price, PACKS[0].coins), 0);
 });
 
 test('addMonths keeps to the calendar and clamps month ends', () => {
@@ -59,7 +74,7 @@ test('a first plan: intro price, coins at once, a cancelled checkout changes not
   assert.equal(r.status, 'paid');
   assert.equal(r.kind, 'start');
   assert.equal(r.price, 0.99);
-  assert.equal(wallet.balance(), 120);
+  assert.equal(wallet.balance(), R);
   assert.equal(wallet.history()[0].kind, 'plan');
   const st = store.get();
   assert.equal(st.plan, 'reader');
@@ -73,8 +88,8 @@ test('monthly coins arrive each month and roll over; renewals keep going', async
   await choosePlan({ provider: yes, store, wallet, planId: 'avid', now: T0 });
   assert.equal(accruePlan({ store, wallet, now: T0 + 1000 }), 0, 'nothing due yet');
   const threeMonths = addMonths(T0, 3) + 1000;
-  assert.equal(accruePlan({ store, wallet, now: threeMonths }), 360 * 3);
-  assert.equal(wallet.balance(), 360 * 4, 'unused coins stay');
+  assert.equal(accruePlan({ store, wallet, now: threeMonths }), A * 3);
+  assert.equal(wallet.balance(), A * 4, 'unused coins stay');
   assert.equal(accruePlan({ store, wallet, now: threeMonths }), 0, 'calling again drops nothing twice');
   assert.ok(store.get().renewsAt > threeMonths);
 });
@@ -86,9 +101,9 @@ test('a yearly plan drops coins monthly and renews after twelve months', async (
   const yearOn = addMonths(T0, 12);
   assert.equal(store.get().renewsAt, yearOn);
   accruePlan({ store, wallet, now: yearOn - 1000 });
-  assert.equal(wallet.balance(), 120 * 12);
+  assert.equal(wallet.balance(), R * 12);
   accruePlan({ store, wallet, now: yearOn + 1000 });
-  assert.equal(wallet.balance(), 120 * 13);
+  assert.equal(wallet.balance(), R * 13);
   assert.equal(store.get().renewsAt, addMonths(yearOn, 12));
 });
 
@@ -101,7 +116,7 @@ test('upgrades start now; downgrades and cancels wait for the end of the period'
   const later = T0 + 86400000 * 5;
   const up = await choosePlan({ provider: yes, store, wallet, planId: 'collector', now: later });
   assert.equal(up.kind, 'upgrade');
-  assert.equal(wallet.balance(), 120 + 900);
+  assert.equal(wallet.balance(), R + C);
   assert.equal(store.get().renewsAt, addMonths(later, 1), 'a new period from today');
 
   const down = await choosePlan({ provider: no, store, wallet, planId: 'reader', now: later });
@@ -111,7 +126,7 @@ test('upgrades start now; downgrades and cancels wait for the end of the period'
   assert.equal(changeKind(store.get(), 'collector', 'month'), 'resume');
   accruePlan({ store, wallet, now: addMonths(later, 1) + 1000 });
   assert.equal(store.get().plan, 'reader', 'switched at renewal');
-  assert.equal(wallet.balance(), 120 + 900 + 120);
+  assert.equal(wallet.balance(), R + C + R);
 
   const c = await choosePlan({ provider: yes, store, wallet, planId: 'free', now: addMonths(later, 1) + 2000 });
   assert.equal(c.kind, 'cancel');
@@ -131,10 +146,10 @@ test('top-ups get the plan bonus on top', async () => {
   const { store, wallet } = setup();
   await choosePlan({ provider: yes, store, wallet, planId: 'avid', now: T0 });
   const plan = store.get().plan;
-  const r = await buyCoins({ provider: yes, wallet, coins: 150, price: 2.49, bonus: topUpBonus(plan, 150) });
-  assert.equal(r.coins, 180);
-  assert.equal(wallet.balance(), 360 + 180);
-  assert.equal(wallet.history()[0].bonus, 30);
+  const r = await buyCoins({ provider: yes, wallet, coins: 200, price: 2.99, bonus: topUpBonus(plan, 200) });
+  assert.equal(r.coins, 240);
+  assert.equal(wallet.balance(), A + 240);
+  assert.equal(wallet.history()[0].bonus, 40);
 });
 
 test('a broken plan record reads as free', () => {

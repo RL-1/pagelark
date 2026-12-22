@@ -10,7 +10,7 @@ import { createI18n, detectLang, UI_LANGS } from '../core/i18n.js';
 import { createProgressStore, createPrefs } from '../core/progress.js';
 import { TestPaymentProvider, createPurchaseStore, buyCoins, buyStory, unlockChapter } from '../core/payments.js';
 import { createWallet, createUnlockStore } from '../core/wallet.js';
-import { PLANS, PACKS, BILLINGS, planById, planPrice, monthlyEquivalent, topUpBonus, createPlanStore, changeKind, chargeFor, introApplies, choosePlan, accruePlan } from '../core/plans.js';
+import { PLANS, PACKS, BILLINGS, coinLadder, planById, planPrice, monthlyEquivalent, topUpBonus, createPlanStore, changeKind, chargeFor, introApplies, choosePlan, accruePlan } from '../core/plans.js';
 import { filterCatalog, sortCatalog, facets, wasUpdated, similarStories, completionOf, SORTS, FREE_STEPS, TYPES, GENRES } from '../core/catalog.js';
 import { readerSlots, freePages, isPaidStory, paidPages, clampReadable, pageCount, chapterCount } from '../core/paywall.js';
 import { chaptersOf, chapterUnlocked } from '../core/chapters.js';
@@ -729,7 +729,7 @@ function pagesList(s) {
 }
 
 /** The chapter list: number, title, pages, and free / open / locked with its price. */
-function chapterList(s) {
+function chapterList(s, { desc = false } = {}) {
   const chs = chaptersOf(s);
   if (chs.length === 1 && chs[0].implicit) return pagesList(s);
   const acc = access(s.slug);
@@ -757,8 +757,21 @@ function chapterList(s) {
       </a>
     </li>`);
   }
-  return groups.map((g) => `${g.gate ? gateHtml(s, { chapters: true }) : ''}${g.rows.length ? `<ol class="group has-icons chlist">${g.rows.join('')}</ol>` : ''}`).join('');
+  // Newest first turns the list over, and the paid part keeps its header on top of it.
+  const order = desc ? groups.map((g) => ({ ...g, rows: [...g.rows].reverse() })).reverse() : groups;
+  return order.map((g) => `${g.gate ? gateHtml(s, { chapters: true }) : ''}${g.rows.length ? `<ol class="group has-icons chlist">${g.rows.join('')}</ol>` : ''}`).join('');
 }
+
+/** The bar over the chapter list: how many, and the order (first chapter first, or newest first). */
+function chapterTools(n, desc) {
+  return `<div class="chtools">
+    <span class="chtools-n">${esc(i18n.tp('card.chapters', n))}</span>
+    <button class="chsort" data-act="sort" aria-pressed="${desc}">${icon('sort', 'icon-s')}<span>${esc(t(desc ? 'story.sortNew' : 'story.sortOld'))}</span></button>
+  </div>`;
+}
+
+/** The chapter order the reader last chose; it holds while they browse. */
+let chapterDesc = false;
 
 async function viewStory(slug) {
   const cat = await loadCatalog();
@@ -796,18 +809,19 @@ async function viewStory(slug) {
     ${navBar({ title: s.title, back: '#/', over: true })}
     <header class="hero">
       <div class="hero-bg" aria-hidden="true">${s.cover ? `<img src="${esc(media(s.cover))}" alt="">` : ''}</div>
-      <span class="cv hero-cover">${coverHtml(s, 'cover', false)}${own ? `<span class="badge badge-own">${icon('check', 'icon-xs')}${esc(t('catalog.owned'))}</span>` : ''}</span>
+      <div class="hero-side">
+        <span class="cv hero-cover">${coverHtml(s, 'cover', false)}${own ? `<span class="badge badge-own">${icon('check', 'icon-xs')}${esc(t('catalog.owned'))}</span>` : ''}</span>
+        ${actions}
+      </div>
+      <p class="tp-eyebrow"><a href="#/catalog?type=${esc(storyType(s))}">${esc(t('type.' + storyType(s)))}</a><span aria-hidden="true">·</span><a href="#/catalog?genre=${esc(s.genre)}">${esc(t('genre.' + s.genre))}</a>${s.createdAt ? `<span aria-hidden="true">·</span><span>${new Date(s.createdAt).getFullYear()}</span>` : ''}</p>
       <h1 class="tp-title" lang="${esc(s.lang)}">${esc(s.title)}</h1>
       ${s.author ? `<p class="hero-author">${esc(s.author)}</p>` : ''}
       <p class="tags tp-badges">
-        <span class="tag">${esc(t('type.' + storyType(s)))}</span>
         <span class="tag${done ? ' is-done' : ''}">${icon(done ? 'check' : 'clock', 'icon-xs')}${esc(t('status.' + completionOf(s)))}</span>
-        <span class="tag">${esc(t('genre.' + s.genre))}</span>
         <span class="tag">${esc(t('langshort.' + s.lang))}</span>
         ${wasUpdated(s) ? `<span class="tag">${esc(t('card.updatedShort', { date: i18n.date(s.updatedAt) }))}</span>` : ''}
       </p>
       <dl class="stats" style="grid-template-columns:repeat(${Math.min(3, stats.length)},minmax(0,1fr))">${stats.slice(0, 3).map(([v, l]) => `<div><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>
-      ${actions}
     </header>
     <div class="story-body">
       <div class="story-seg"><div class="seg" role="tablist" aria-label="${esc(s.title)}">
@@ -823,7 +837,8 @@ async function viewStory(slug) {
         ${canResume ? `<div class="foot-act"><a class="linkbtn" href="#/r/${slugUrl(s)}/1">${esc(t('story.restart'))}</a></div>` : ''}
       </section>
       <section class="tpanel" role="tabpanel" id="panel-pages" aria-labelledby="tab-pages" hidden>
-        ${chapterList(s)}
+        ${chapters && chs.length > 2 ? chapterTools(chs.length, chapterDesc) : ''}
+        <div class="chwrap">${chapterList(s, { desc: chapterDesc })}</div>
       </section>
     </div>
     ${like.length >= 2 ? rowSection('similar', t('story.similar'), like) : ''}
@@ -857,6 +872,13 @@ async function viewStory(slug) {
   });
   app.querySelector('[data-act=buy]')?.addEventListener('click', async () => {
     if (await buyWholeStory(s)) { renderTabbar(); await viewStory(slug); bindNav(); }
+  });
+  app.querySelector('[data-act=sort]')?.addEventListener('click', (e) => {
+    chapterDesc = !chapterDesc;
+    const b = e.currentTarget;
+    b.setAttribute('aria-pressed', String(chapterDesc));
+    b.querySelector('span').textContent = t(chapterDesc ? 'story.sortNew' : 'story.sortOld');
+    app.querySelector('.chwrap').innerHTML = chapterList(s, { desc: chapterDesc });
   });
 }
 
@@ -1022,6 +1044,43 @@ function planFeatures(p) {
 
 let billingChoice = 'month';
 
+/** A coin's price in cents, the way the interface language writes numbers. */
+const cents = (x) => `${new Intl.NumberFormat(i18n.lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(x)}\u00a0¢`;
+
+/**
+ * The coin economy, stated plainly: what one coin costs at each step of the ladder
+ * (packs, then plans; every step is cheaper, tests/plans.test.mjs holds that), and
+ * the four rules a reader needs. Bar length is the price of a coin, so the ladder
+ * reads as steps going down.
+ */
+function ecoHtml() {
+  const ladder = coinLadder();
+  const max = Math.max(...ladder.map((x) => x.cents));
+  const top = ladder[ladder.length - 1];
+  const rows = ladder.map((x) => {
+    const label = x.kind === 'pack' ? t('eco.packRow', { n: x.coins, price: usd(x.price) }) : t('eco.planRow', { plan: planName(x.id), price: usd(x.price) });
+    return `<li class="eco-row is-${x.kind}">
+      <span class="eco-l">${esc(label)}</span>
+      <span class="eco-bar" style="--w:${((x.cents / max) * 100).toFixed(1)}%"><i></i></span>
+      <span class="eco-v">${esc(cents(x.cents))}</span>
+      <span class="eco-s${x.saving ? '' : ' is-base'}">${esc(x.saving ? t('eco.save', { n: x.saving }) : t('eco.base'))}</span>
+    </li>`;
+  }).join('');
+  const rules = ['spend', 'earn', 'keep', 'test'];
+  return `<section class="eco" aria-labelledby="h-eco">
+    <div class="eco-head">
+      <span class="eco-coin" aria-hidden="true">${icon('coin', 'coin')}</span>
+      <div><h2 id="h-eco">${esc(t('eco.title'))}</h2>
+      <p>${esc(t('eco.body', { from: cents(ladder[0].cents), to: cents(top.cents), plan: planName(top.id) }))}</p></div>
+    </div>
+    <figure class="eco-fig">
+      <figcaption><span>${esc(t('eco.chart'))}</span><span class="eco-key"><i class="k-pack"></i>${esc(t('eco.pack'))}<i class="k-plan"></i>${esc(t('eco.plan'))}</span></figcaption>
+      <ol class="eco-ladder">${rows}</ol>
+    </figure>
+    <dl class="eco-rules">${rules.map((k) => `<div><dt>${esc(t('eco.' + k + 'T'))}</dt><dd>${esc(t('eco.' + k))}</dd></div>`).join('')}</dl>
+  </section>`;
+}
+
 async function viewPlans(query) {
   const st = plans.get();
   if (query?.get('billing') && BILLINGS.includes(query.get('billing'))) billingChoice = query.get('billing');
@@ -1088,6 +1147,7 @@ async function viewPlans(query) {
       <ul class="pm-packs">${PACKS.map((x) => `<li><b>${x.coins}</b>${coin()}<span>${esc(usd(x.price))}</span></li>`).join('')}</ul>
       <a class="btn btn-secondary" href="#/wallet">${esc(t('wallet.topUp'))}</a>
     </section>
+    ${ecoHtml()}
     <section class="faq" aria-labelledby="h-faq">
       <h2 id="h-faq">${esc(t('plans.faq'))}</h2>
       ${faq.map((k) => `<details class="faq-item"><summary>${esc(t('plans.q.' + k))}${icon('plus', 'icon-s')}</summary><p>${esc(t('plans.a.' + k))}</p></details>`).join('')}

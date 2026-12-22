@@ -13,7 +13,7 @@ const UNLOCKS = 'pagelark:unlocks';
 const LOG_MAX = 60;
 
 /** The test top-up packs (their prices are in plans.js, PACKS). */
-export const COIN_PACKS = [50, 150, 500];
+export const COIN_PACKS = [60, 200, 450, 1000];
 
 function readJson(storage, key, fallback) {
   try {

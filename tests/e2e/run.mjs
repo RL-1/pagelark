@@ -466,7 +466,7 @@ try {
     await r.goto(FX + '/#/s/posledniy-parom');
     await r.waitForSelector('.tp-title');
     assert.equal(await r.locator('.tp-title').innerText(), 'Последний паром на Сольвику');
-    assert.match(await r.locator('.tp-badges').innerText(), /Повесть/);
+    assert.match(await r.locator('.tp-eyebrow').innerText(), /Повесть/);
     assert.match(await r.locator('.stats').innerText(), /страниц\s*12[\s\S]*бесплатно\s*4[\s\S]*39/);
     assert.match(await r.locator('.facts').innerText(), /Повесть/);
     assert.equal(await r.locator('body').getAttribute('data-tabs'), 'off', 'a pushed screen hides the tab bar');
@@ -533,7 +533,7 @@ try {
     await r.click('.leaf.is-current .pw-buy');
     await r.waitForSelector('dialog.sheet[open]');
     assert.match(await r.locator('dialog.sheet').innerText(), /Тестовое пополнение/);
-    assert.equal(await r.locator('dialog.sheet .pack').count(), 3);
+    assert.equal(await r.locator('dialog.sheet .pack').count(), 4);
     await r.keyboard.press('Escape');
     await r.waitForSelector('dialog.sheet', { state: 'detached' });
     assert.equal(await r.evaluate(() => localStorage.getItem('pagelark:purchases')), null);
@@ -551,8 +551,8 @@ try {
     const p = JSON.parse(await r.evaluate(() => localStorage.getItem('pagelark:purchases')));
     assert.equal(p['posledniy-parom'].test, true);
     const w = JSON.parse(await r.evaluate(() => localStorage.getItem('pagelark:wallet')));
-    assert.equal(w.balance, 150 - 39, 'the pack paid for the story, the rest stays in the wallet');
-    assert.deepEqual(w.log.map((e) => e.delta), [-39, 150]);
+    assert.equal(w.balance, 200 - 39, 'the pack paid for the story, the rest stays in the wallet');
+    assert.deepEqual(w.log.map((e) => e.delta), [-39, 200]);
   });
 
   await step('continues through the paid pages to the end card', async () => {
@@ -646,8 +646,8 @@ try {
     assert.match(await r.locator('.wal-card').innerText(), /Оплата в тестовом режиме/);
     await r.click('.wallet .pack:first-child');
     await r.click('[data-act=wallet-go]');
-    await r.waitForFunction((b) => JSON.parse(localStorage.getItem('pagelark:wallet')).balance === b + 50, balance);
-    await r.waitForFunction((b) => document.querySelector('.wal-num').textContent.includes(String(b + 50)), balance);
+    await r.waitForFunction((b) => JSON.parse(localStorage.getItem('pagelark:wallet')).balance === b + 60, balance);
+    await r.waitForFunction((b) => document.querySelector('.wal-num').textContent.includes(String(b + 60)), balance);
   });
 
   await step('the profile tab shows the balance and tops up through the sheet', async () => {
@@ -658,14 +658,14 @@ try {
     await r.click('#app [data-act=topup]');
     await r.click('dialog.sheet .pack:first-child');
     await r.click('dialog.sheet [data-act=topup-go]');
-    await r.waitForFunction((b) => JSON.parse(localStorage.getItem('pagelark:wallet')).balance === b + 50, balance);
+    await r.waitForFunction((b) => JSON.parse(localStorage.getItem('pagelark:wallet')).balance === b + 60, balance);
   });
 
   await step('plans: yearly billing, a checkout, coins at once, a top-up bonus, a cancel that waits', async () => {
     await r.goto(FX + '/#/plans');
     await r.waitForSelector('.plan-grid');
     assert.equal(await r.locator('.plan').count(), 4);
-    assert.match(await r.locator('.plan.is-popular').innerText(), /Запойный[\s\S]*Популярный[\s\S]*360[\s\S]*6,99/);
+    assert.match(await r.locator('.plan.is-popular').innerText(), /Запойный[\s\S]*Популярный[\s\S]*650[\s\S]*6,99/);
     assert.match(await r.locator('.plan-reader').innerText(), /0,99[\s\S]*первый месяц/, 'the intro price for a first plan');
     await r.click('.billing label:has(input[value=year]) > span');
     await r.waitForFunction(() => /5,83/.test(document.querySelector('.plan-avid').textContent));
@@ -675,23 +675,23 @@ try {
     const before = await r.evaluate(() => JSON.parse(localStorage.getItem('pagelark:wallet')).balance);
     await r.click('.plan-avid .plan-cta');
     await r.waitForSelector('dialog.checkout-sheet[open]');
-    assert.match(await r.locator('dialog.checkout-sheet').innerText(), /6,99[\s\S]*Сразу на счёт[\s\S]*360[\s\S]*Оплата в тестовом режиме/);
+    assert.match(await r.locator('dialog.checkout-sheet').innerText(), /6,99[\s\S]*Сразу на счёт[\s\S]*650[\s\S]*Оплата в тестовом режиме/);
     await r.keyboard.press('Escape');
     await r.waitForSelector('dialog.sheet', { state: 'detached' });
     assert.equal(await r.evaluate(() => localStorage.getItem('pagelark:plan')), null, 'closing the checkout takes no plan');
     await r.click('.plan-avid .plan-cta');
     await r.click('dialog.checkout-sheet [data-act=plan-go]');
-    await r.waitForFunction((b) => JSON.parse(localStorage.getItem('pagelark:wallet')).balance === b + 360, before);
+    await r.waitForFunction((b) => JSON.parse(localStorage.getItem('pagelark:wallet')).balance === b + 650, before);
     await r.waitForSelector('.plan-avid.is-current');
-    assert.match(await r.locator('.plan-status').innerText(), /Ваш тариф: «Запойный»[\s\S]*Следующие 360 монет/);
+    assert.match(await r.locator('.plan-status').innerText(), /Ваш тариф: «Запойный»[\s\S]*Следующие 650 монет/);
     assert.match(await r.locator('#tabbar .side-plan').evaluate((a) => a.textContent), /Запойный/);
     await r.goto(FX + '/#/wallet');
     await r.waitForSelector('.wallet .pack');
-    assert.match(await r.locator('.wallet .pack:first-child').innerText(), /50[\s\S]*\+10/, 'the plan bonus shows on the pack');
+    assert.match(await r.locator('.wallet .pack:first-child').innerText(), /60[\s\S]*\+12/, 'the plan bonus shows on the pack');
     await r.click('.wallet .pack:first-child');
     await r.click('[data-act=wallet-go]');
-    await r.waitForFunction((b) => JSON.parse(localStorage.getItem('pagelark:wallet')).balance === b + 360 + 60, before);
-    assert.match(await r.locator('.wal-row').first().innerText(), /бонус \+10/);
+    await r.waitForFunction((b) => JSON.parse(localStorage.getItem('pagelark:wallet')).balance === b + 650 + 72, before);
+    assert.match(await r.locator('.wal-row').first().innerText(), /бонус \+12/);
     await r.goto(FX + '/#/plans');
     await r.click('.plan-status [data-plan=free]');
     await r.click('dialog.sheet [data-act=plan-later]');

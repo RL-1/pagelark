@@ -1,14 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#242426"/><stop offset="1" stop-color="#050505"/></linearGradient>
-    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb07a"/><stop offset="1" stop-color="#ff6a26"/></linearGradient>
-    <radialGradient id="glow" cx=".5" cy=".42" r=".5"><stop offset="0" stop-color="#ff8a47" stop-opacity=".28"/><stop offset="1" stop-color="#ff8a47" stop-opacity="0"/></radialGradient>
+    <radialGradient id="a" cx=".28" cy=".22" r=".85"><stop offset="0" stop-color="#ffb27a"/><stop offset=".5" stop-color="#ff7a3d" stop-opacity=".5"/><stop offset="1" stop-color="#ff7a3d" stop-opacity="0"/></radialGradient>
+    <radialGradient id="b" cx=".88" cy=".92" r=".7"><stop offset="0" stop-color="#8fa2ff" stop-opacity=".7"/><stop offset="1" stop-color="#8fa2ff" stop-opacity="0"/></radialGradient>
   </defs>
-  <rect width="512" height="512" fill="url(#bg)"/>
-  <rect width="512" height="512" fill="url(#glow)"/>
-  <g transform="translate(116 106) scale(8.75)" color="url(#ink)">
-    <path d="M6 25.5V7.5c0-1.1.9-2 2-2h11l7 7v13c0 1.1-.9 2-2 2H8a2 2 0 0 1-2-2Z" fill="none" stroke="url(#ink)" stroke-width="2.1" stroke-linejoin="round"/>
-    <path d="M19 5.5v5.2c0 1 .8 1.8 1.8 1.8H26" fill="none" stroke="url(#ink)" stroke-width="2.1" stroke-linejoin="round"/>
-    <path d="M10.5 21.5c2.4-.2 4.4-1.4 5.6-3.4.6-1 1.6-1.7 2.8-1.8l1.6-.1-1.3-1c-.9-.7-2.2-.8-3.2-.2l-.6.3c-1.4-1.6-3.6-2.2-5.6-1.5 1.3.6 2.2 1.7 2.5 3.1-.8 1.8-1.7 3.4-1.8 4.6Z" fill="url(#ink)"/>
-  </g>
+  <rect width="512" height="512" fill="#0c0a09"/>
+  <rect width="512" height="512" fill="url(#a)"/>
+  <rect width="512" height="512" fill="url(#b)"/>
+  <path transform="translate(76 96) scale(10.6)" d="M13.6 4.7 10.2.6l7.6 3ZM8.2 11.6a7.8 7.8 0 0 1 15.3-2.1l5.6 2.3-5.3 2.2v13.9c0 1-1.1 1.6-1.9 1L16 25.6l-5.9 3.3c-.8.5-1.9-.1-1.9-1Zm11.75-1a1.75 1.75 0 1 0-3.5 0 1.75 1.75 0 1 0 3.5 0Z" fill="#fdfcfc" fill-rule="evenodd"/>
 </svg>

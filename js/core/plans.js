@@ -20,17 +20,41 @@ export const BILLINGS = ['month', 'year'];
 /** Prices are in US dollars; they are what a real checkout would charge, and nothing is charged here. */
 export const PLANS = [
   { id: 'free', month: 0, coins: 0, bonus: 0 },
-  { id: 'reader', month: 2.99, intro: 0.99, coins: 120, bonus: 10 },
-  { id: 'avid', month: 6.99, coins: 360, bonus: 20, popular: true },
-  { id: 'collector', month: 14.99, coins: 900, bonus: 30 },
+  { id: 'reader', month: 2.99, intro: 0.99, coins: 250, bonus: 10 },
+  { id: 'avid', month: 6.99, coins: 650, bonus: 20, popular: true },
+  { id: 'collector', month: 14.99, coins: 1500, bonus: 30 },
 ];
 
-/** Coin packs, with what each would cost. Bigger packs give more coins per dollar. */
+/**
+ * Coin packs, with what each would cost. The economy is one ladder: every step,
+ * from the smallest pack to the biggest plan, makes a coin cheaper than the step
+ * before it (tests/plans.test.mjs holds that), so a plan is never a worse deal
+ * than buying the same coins in packs.
+ */
 export const PACKS = [
-  { coins: 50, price: 0.99 },
-  { coins: 150, price: 2.49 },
-  { coins: 500, price: 6.99 },
+  { coins: 60, price: 0.99 },
+  { coins: 200, price: 2.99 },
+  { coins: 450, price: 6.49 },
+  { coins: 1000, price: 12.99 },
 ];
+
+/** What one coin costs, in cents, at a price for a number of coins. */
+export const centsPerCoin = (price, coins) => (coins > 0 ? (price * 100) / coins : 0);
+
+/** How much cheaper a coin is here than in the smallest pack, in whole per cent. */
+export function savingPct(price, coins) {
+  const base = centsPerCoin(PACKS[0].price, PACKS[0].coins);
+  const here = centsPerCoin(price, coins);
+  return here > 0 && here < base ? Math.floor((1 - here / base) * 100) : 0;
+}
+
+/** The ladder, cheapest coin last: each pack, then each paid plan's month. */
+export function coinLadder() {
+  return [
+    ...PACKS.map((p) => ({ kind: 'pack', id: String(p.coins), coins: p.coins, price: p.price })),
+    ...PLANS.filter((p) => p.month > 0).map((p) => ({ kind: 'plan', id: p.id, coins: p.coins, price: p.month })),
+  ].map((x) => ({ ...x, cents: centsPerCoin(x.price, x.coins), saving: savingPct(x.price, x.coins) }));
+}
 
 export const YEAR_MONTHS_PAID = 10;
 const DAY = 86400000;
