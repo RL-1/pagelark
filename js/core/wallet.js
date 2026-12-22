@@ -1,11 +1,10 @@
 // The reader's coin wallet and the chapters it has unlocked. Browser-only state,
 // kept in localStorage (or any Storage-like object for tests).
 //
-// Coins are the one currency: a top-up puts coins in, unlocking a chapter or
-// buying a whole story takes coins out. Top-ups are test-only and go through the
-// payment provider interface (payments.js), so a real provider can replace them.
-// Nothing here ever mentions real money, and no pack carries a money price,
-// because this site has none to quote.
+// Coins are the one currency: a top-up or a plan's monthly coins put coins in,
+// unlocking a chapter or buying a whole story takes coins out. Money is test-only
+// and goes through the payment provider interface (payments.js); what a pack or a
+// plan would cost lives in plans.js.
 
 import { safeStorage } from './progress.js';
 
@@ -13,7 +12,7 @@ const WALLET = 'pagelark:wallet';
 const UNLOCKS = 'pagelark:unlocks';
 const LOG_MAX = 60;
 
-/** The test top-up packs: coin amounts only. */
+/** The test top-up packs (their prices are in plans.js, PACKS). */
 export const COIN_PACKS = [50, 150, 500];
 
 function readJson(storage, key, fallback) {

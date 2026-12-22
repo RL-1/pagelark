@@ -6,8 +6,8 @@
 //   purchase({ sku, title, coins, price, currency }) -> Promise<
 //     { status: 'paid', receipt } | { status: 'cancelled' } | { status: 'failed', error }>
 //
-// Money enters only one way: the reader buys a pack of coins from the provider.
-// Coins then unlock a chapter or a whole story, and that part never touches the
+// Money enters two ways, both through the provider: a pack of coins, or a reading
+// plan (plans.js) that drops coins in every month. Coins then unlock a chapter or a whole story, and that part never touches the
 // provider — it is the wallet (wallet.js) spending what is in it.
 //
 // Today only TestPaymentProvider exists. A real provider (Stripe Checkout, a
@@ -82,14 +82,18 @@ export function createPurchaseStore(storage) {
   };
 }
 
-/** Buys a pack of coins through the provider and credits the wallet. Test-only today. */
-export async function buyCoins({ provider, wallet, coins, title = '' }) {
+/**
+ * Buys a pack of coins through the provider and credits the wallet, plus the bonus
+ * coins the reader's plan gives on top-ups. Test-only today.
+ */
+export async function buyCoins({ provider, wallet, coins, title = '', price = 0, bonus = 0 }) {
   const n = Math.max(0, Math.floor(Number(coins) || 0));
   if (!n) return { status: 'failed', error: 'empty pack' };
-  const result = await provider.purchase({ sku: `coins-${n}`, title, coins: n, price: n, currency: 'coin' });
+  const extra = Math.max(0, Math.floor(Number(bonus) || 0));
+  const result = await provider.purchase({ sku: `coins-${n}`, title, coins: n, price, currency: 'USD' });
   if (result.status === 'paid') {
-    wallet.topUp(n, { receipt: result.receipt?.id, test: provider.isTest !== false });
-    return { ...result, balance: wallet.balance() };
+    wallet.topUp(n + extra, { receipt: result.receipt?.id, test: provider.isTest !== false, ...(extra ? { bonus: extra } : {}) });
+    return { ...result, coins: n + extra, bonus: extra, balance: wallet.balance() };
   }
   return result;
 }

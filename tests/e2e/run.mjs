@@ -50,13 +50,13 @@ try {
   const e = await empty.newPage();
   e.on('pageerror', (err) => errors.push('empty reader: ' + err.message));
 
-  await step('empty site: home is an onboarding screen, dark by default, tab bar, no admin link', async () => {
+  await step('empty site: home is an onboarding screen, light by default, tab bar, no admin link', async () => {
     await e.goto(LIVE + '/');
     await e.waitForSelector('.shelf-empty');
     assert.equal(await e.locator('.shelf-empty h2').innerText(), 'Полка пока пустая');
     assert.equal(await e.locator('.card').count(), 0);
     assert.equal(await e.locator('a[href*="admin"]').count(), 0);
-    assert.equal(await e.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    assert.equal(await e.evaluate(() => document.documentElement.dataset.theme), 'light');
     assert.equal(await e.locator('#tabbar .tab').count(), 4, 'four tabs');
     assert.equal(await e.locator('#tabbar [aria-current=page]').getAttribute('href'), '#/');
     assert.match(await e.locator('.home').innerText(), /Тестовая оплата[\s\S]*Деньги не списываются/, 'home still says payments are test-only');
@@ -227,7 +227,7 @@ try {
     const narrow = await browser.newContext({ ...phoneOpts, viewport: { width: 360, height: 780 } });
     const n = await narrow.newPage();
     n.on('pageerror', (err) => errors.push('one story 360: ' + err.message));
-    for (const [hash, sel] of [['/', '.slide'], ['/#/catalog', '#grid .card'], ['/#/s/sorok-vosmaya-zima', '.hero'], ['/#/r/sorok-vosmaya-zima/1', '.leaf']]) {
+    for (const [hash, sel] of [['/', '.slide'], ['/#/catalog', '#grid .card'], ['/#/s/sorok-vosmaya-zima', '.hero'], ['/#/r/sorok-vosmaya-zima/1', '.leaf.is-current'], ['/#/plans', '.plan-grid']]) {
       await n.goto(ONE + hash);
       await n.waitForSelector(sel);
       const over = await n.evaluate(() => Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - 360);
@@ -493,7 +493,7 @@ try {
     await r.locator('#stage').dispatchEvent('pointermove', { pointerType: 'touch', clientX: 200, clientY: 405, isPrimary: true });
     await r.locator('#stage').dispatchEvent('pointerup', { pointerType: 'touch', clientX: 120, clientY: 408, isPrimary: true });
     await r.waitForFunction(() => /4 из 12/.test(document.querySelector('.folio').textContent));
-    assert.match(await r.locator('.leaf').last().innerText(), /Дом вдовы стоял над бухтой/);
+    assert.match(await r.locator('.leaf.is-current').innerText(), /Дом вдовы стоял над бухтой/);
     // a tap in the middle hides the bars, another brings them back
     await r.waitForTimeout(450); // past the moment a swipe's own click is swallowed
     await r.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
@@ -502,16 +502,17 @@ try {
     await r.waitForFunction(() => !document.querySelector('.reader').classList.contains('immersive'));
   });
 
-  await step('page 5 is the paywall sheet; next is disabled; a deep link cannot skip it', async () => {
+  await step('page 5 is the paywall page; next is disabled; a deep link cannot skip it', async () => {
     await r.click('.rbar [data-act=next]');
-    await r.waitForSelector('.leaf-paywall .pw-buy');
+    await r.waitForSelector('.leaf-paywall.is-current .pw-buy');
     assert.equal(await r.locator('.rbar [data-act=next]').isDisabled(), true);
-    assert.match(await r.locator('.leaf-paywall').innerText(), /Ещё 8 страниц/);
-    assert.match(await r.locator('.leaf-paywall').innerText(), /Оплата в тестовом режиме/);
-    assert.match(await r.locator('.pw-buy').innerText(), /тест/);
+    assert.match(await r.locator('.leaf.is-current').innerText(), /Ещё 8 страниц/);
+    assert.match(await r.locator('.leaf.is-current').innerText(), /Оплата в тестовом режиме/);
+    assert.match(await r.locator('.leaf.is-current').innerText(), /С тарифом «Читатель»/, 'the paywall points at a plan');
+    assert.match(await r.locator('.leaf.is-current .pw-buy').innerText(), /тест/);
     const other = await phone.newPage();
     await other.goto(FX + '/#/r/posledniy-parom/9');
-    await other.waitForSelector('.leaf-paywall');
+    await other.waitForSelector('.leaf-paywall.is-current');
     await other.close();
   });
 
@@ -527,9 +528,9 @@ try {
 
   await step('with no coins the paywall offers the test top-up, and closing it buys nothing', async () => {
     await r.goto(FX + '/#/r/posledniy-parom/5');
-    await r.waitForSelector('.pw-buy');
-    assert.match(await r.locator('.pw-balance').innerText(), /На счету:[\s\S]*\b0\b[\s\S]*Не хватает 39/);
-    await r.click('.pw-buy');
+    await r.waitForSelector('.leaf.is-current .pw-buy');
+    assert.match(await r.locator('.leaf.is-current .pw-balance').innerText(), /На счету:[\s\S]*\b0\b[\s\S]*Не хватает 39/);
+    await r.click('.leaf.is-current .pw-buy');
     await r.waitForSelector('dialog.sheet[open]');
     assert.match(await r.locator('dialog.sheet').innerText(), /Тестовое пополнение/);
     assert.equal(await r.locator('dialog.sheet .pack').count(), 3);
@@ -537,16 +538,16 @@ try {
     await r.waitForSelector('dialog.sheet', { state: 'detached' });
     assert.equal(await r.evaluate(() => localStorage.getItem('pagelark:purchases')), null);
     assert.equal(await r.evaluate(() => localStorage.getItem('pagelark:wallet')), null);
-    await r.waitForSelector('.pw-buy');
+    await r.waitForSelector('.leaf.is-current .pw-buy');
   });
 
   await step('topping up with coins buys the story and opens page 5', async () => {
-    await r.click('.pw-buy');
+    await r.click('.leaf.is-current .pw-buy');
     await r.click('dialog.sheet .pack:nth-child(2)');
     await r.click('dialog.sheet [data-act=topup-go]');
     await r.waitForFunction(() => /5 из 12/.test(document.querySelector('.folio')?.textContent || ''), null, { timeout: 5000 });
-    await r.waitForFunction(() => document.querySelectorAll('.leaf').length === 1);
-    assert.match(await r.locator('.leaf').innerText(), /Это почерк отца/);
+    assert.match(await r.locator('.leaf.is-current').innerText(), /Это почерк отца/);
+    assert.equal(await r.locator('.leaf-paywall').count(), 0, 'the paywall page is gone from the strip');
     const p = JSON.parse(await r.evaluate(() => localStorage.getItem('pagelark:purchases')));
     assert.equal(p['posledniy-parom'].test, true);
     const w = JSON.parse(await r.evaluate(() => localStorage.getItem('pagelark:wallet')));
@@ -558,7 +559,7 @@ try {
     for (let i = 5; i < 12; i++) await r.keyboard.press('ArrowRight');
     await r.waitForFunction(() => /12 из 12/.test(document.querySelector('.folio').textContent));
     await r.keyboard.press('ArrowRight');
-    await r.waitForSelector('.theend');
+    await r.waitForSelector('.leaf.is-current .theend');
   });
 
   await step('after purchase: the page list opens, the badge says bought, the library lists it', async () => {
@@ -595,22 +596,21 @@ try {
     assert.match(await r.locator('.folio').innerText(), /1 из 9/);
   });
 
-  await step('reading crosses into the next chapter through its title card', async () => {
+  await step('reading rolls straight on into the next chapter, its title at the top of the page', async () => {
+    assert.equal(await r.locator('.leaf-chapter').count(), 0, 'no separate chapter card');
     for (let i = 0; i < 3; i++) await r.keyboard.press('ArrowRight');
-    await r.waitForSelector('.leaf-chapter');
-    assert.match(await r.locator('.chcard').innerText(), /2[\s\S]*Кондуктор[\s\S]*2 страницы/);
+    await r.waitForSelector('.leaf-paywall.is-current');
+    assert.match(await r.locator('.leaf.is-current .opener').innerText(), /2[\s\S]*Кондуктор[\s\S]*2 страницы/);
     assert.match(await r.locator('.rsub').innerText(), /Глава 2 · Кондуктор/);
-    await r.keyboard.press('ArrowRight');
-    await r.waitForSelector('.leaf-paywall');
-    assert.match(await r.locator('.pw-title').innerText(), /Глава закрыта/);
-    assert.match(await r.locator('.leaf-paywall').innerText(), /Глава 2 · Кондуктор/);
+    assert.match(await r.locator('.leaf.is-current .pw-title').innerText(), /Глава закрыта/);
+    assert.match(await r.locator('.leaf.is-current').innerText(), /Глава 2 · Кондуктор/);
     assert.equal(await r.locator('.rbar [data-act=next]').isDisabled(), false, 'the next chapter is still ahead');
   });
 
   await step('unlocking one chapter spends coins and opens that chapter only', async () => {
     const before = await r.evaluate(() => JSON.parse(localStorage.getItem('pagelark:wallet')).balance);
-    assert.match(await r.locator('.pw-balance').innerText(), new RegExp(String(before)));
-    await r.click('.pw-buy');
+    assert.match(await r.locator('.leaf.is-current .pw-balance').innerText(), new RegExp(String(before)));
+    await r.click('.leaf.is-current .pw-buy');
     await r.waitForFunction(() => /4 из 9/.test(document.querySelector('.folio')?.textContent || ''), null, { timeout: 6000 });
     const after = await r.evaluate(() => JSON.parse(localStorage.getItem('pagelark:wallet')).balance);
     assert.equal(after, before - 9);
@@ -624,10 +624,10 @@ try {
 
   await step('buying the whole story from a chapter paywall opens every chapter', async () => {
     await r.goto(FX + '/#/r/nochnoy-tramvay/6');
-    await r.waitForSelector('.pw-whole');
-    assert.match(await r.locator('.pw-whole').innerText(), /Купить всю историю \(тест\)[\s\S]*25/);
-    assert.match(await r.locator('.leaf-paywall').innerText(), /Целиком дешевле/);
-    await r.click('.pw-whole');
+    await r.waitForSelector('.leaf.is-current .pw-whole');
+    assert.match(await r.locator('.leaf.is-current .pw-whole').innerText(), /Купить всю историю \(тест\)[\s\S]*25/);
+    assert.match(await r.locator('.leaf.is-current').innerText(), /Целиком дешевле/);
+    await r.click('.leaf.is-current .pw-whole');
     await r.waitForFunction(() => /6 из 9/.test(document.querySelector('.folio')?.textContent || ''), null, { timeout: 6000 });
     await r.goto(FX + '/#/s/nochnoy-tramvay');
     await r.click('#tab-pages');
@@ -661,6 +661,43 @@ try {
     await r.waitForFunction((b) => JSON.parse(localStorage.getItem('pagelark:wallet')).balance === b + 50, balance);
   });
 
+  await step('plans: yearly billing, a checkout, coins at once, a top-up bonus, a cancel that waits', async () => {
+    await r.goto(FX + '/#/plans');
+    await r.waitForSelector('.plan-grid');
+    assert.equal(await r.locator('.plan').count(), 4);
+    assert.match(await r.locator('.plan.is-popular').innerText(), /Запойный[\s\S]*Популярный[\s\S]*360[\s\S]*6,99/);
+    assert.match(await r.locator('.plan-reader').innerText(), /0,99[\s\S]*первый месяц/, 'the intro price for a first plan');
+    await r.click('.billing label:has(input[value=year]) > span');
+    await r.waitForFunction(() => /5,83/.test(document.querySelector('.plan-avid').textContent));
+    assert.match(await r.locator('.plan-avid').innerText(), /69,90\s\$ раз в год/);
+    await r.click('.billing label:has(input[value=month]) > span');
+    await r.waitForFunction(() => /6,99/.test(document.querySelector('.plan-avid .plan-amt').textContent));
+    const before = await r.evaluate(() => JSON.parse(localStorage.getItem('pagelark:wallet')).balance);
+    await r.click('.plan-avid .plan-cta');
+    await r.waitForSelector('dialog.checkout-sheet[open]');
+    assert.match(await r.locator('dialog.checkout-sheet').innerText(), /6,99[\s\S]*Сразу на счёт[\s\S]*360[\s\S]*Оплата в тестовом режиме/);
+    await r.keyboard.press('Escape');
+    await r.waitForSelector('dialog.sheet', { state: 'detached' });
+    assert.equal(await r.evaluate(() => localStorage.getItem('pagelark:plan')), null, 'closing the checkout takes no plan');
+    await r.click('.plan-avid .plan-cta');
+    await r.click('dialog.checkout-sheet [data-act=plan-go]');
+    await r.waitForFunction((b) => JSON.parse(localStorage.getItem('pagelark:wallet')).balance === b + 360, before);
+    await r.waitForSelector('.plan-avid.is-current');
+    assert.match(await r.locator('.plan-status').innerText(), /Ваш тариф: «Запойный»[\s\S]*Следующие 360 монет/);
+    assert.match(await r.locator('#tabbar .side-plan').evaluate((a) => a.textContent), /Запойный/);
+    await r.goto(FX + '/#/wallet');
+    await r.waitForSelector('.wallet .pack');
+    assert.match(await r.locator('.wallet .pack:first-child').innerText(), /50[\s\S]*\+10/, 'the plan bonus shows on the pack');
+    await r.click('.wallet .pack:first-child');
+    await r.click('[data-act=wallet-go]');
+    await r.waitForFunction((b) => JSON.parse(localStorage.getItem('pagelark:wallet')).balance === b + 360 + 60, before);
+    assert.match(await r.locator('.wal-row').first().innerText(), /бонус \+10/);
+    await r.goto(FX + '/#/plans');
+    await r.click('.plan-status [data-plan=free]');
+    await r.click('dialog.sheet [data-act=plan-later]');
+    await r.waitForFunction(() => /Отменён: действует до/.test(document.querySelector('.plan-status')?.textContent || ''));
+    assert.equal(JSON.parse(await r.evaluate(() => localStorage.getItem('pagelark:plan'))).plan, 'avid', 'still on it until the period ends');
+  });
   await step('the library splits into «Читаю», «Прочитано» and «Куплено»', async () => {
     await r.goto(FX + '/#/library');
     await r.waitForSelector('.libtab');
@@ -737,7 +774,7 @@ try {
     for (const [hash, sel] of [
       ['/', '.row'], ['/#/catalog', '#grid .card'], ['/#/s/posledniy-parom', '.hero'],
       ['/#/library', '.library'], ['/#/wallet', '.wal-card'], ['/#/profile', '.profile-card'],
-      ['/#/s/nochnoy-tramvay', '.hero'], ['/#/r/nochnoy-tramvay/4', '.pw-sheet'],
+      ['/#/s/nochnoy-tramvay', '.hero'], ['/#/r/nochnoy-tramvay/4', '.pw-sheet'], ['/#/plans', '.plan-grid'],
     ]) {
       await n.goto(FX + hash);
       await n.waitForSelector(sel);
@@ -752,14 +789,15 @@ try {
     await narrow.close();
   });
 
-  await step('desktop: a sidebar instead of the tab bar, and search leads to matches', async () => {
+  await step('desktop: a top bar instead of the tab bar, and search leads to matches', async () => {
     const wide = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: 'ru-RU', reducedMotion: 'reduce' });
     const w = await wide.newPage();
     w.on('pageerror', (err) => errors.push('desktop: ' + err.message));
     await w.goto(FX + '/');
     await w.waitForSelector('.row');
     const bar = await w.locator('#tabbar').boundingBox();
-    assert.ok(bar.x === 0 && bar.height > 800 && bar.width < 300, 'the tab bar is a left sidebar');
+    assert.ok(bar.y === 0 && bar.width === 1280 && bar.height < 90, 'the tab bar is a top bar');
+    assert.equal(await w.locator('#tabbar .nav-link[href="#/plans"]').isVisible(), true, 'with Plans in it');
     await w.click('#tabbar a[href="#/catalog"]');
     await w.fill('#cat-q', 'lighthouse');
     await w.waitForFunction(() => document.querySelectorAll('#grid .card').length === 1);
@@ -789,7 +827,7 @@ try {
     await r.click('dialog label:has(input[value=light]) > span');
     await r.waitForFunction(() => document.documentElement.dataset.theme === 'light');
     // the status bar takes the screen's own light background (grouped grey on the profile)
-    assert.match(await r.evaluate(() => document.querySelector('meta[name=theme-color]').content), /^#(ffffff|f2f2f7)$/);
+    assert.match(await r.evaluate(() => document.querySelector('meta[name=theme-color]').content), /^#fdfcfc$/);
   });
   await phone.close();
 
@@ -827,7 +865,7 @@ try {
     assert.match(await frame.locator('.pw-title').innerText(), /Глава закрыта/);
     assert.match(await frame.locator('.leaf-paywall').innerText(), /Кондуктор/);
     await a2.click('[data-act=preview-toggle]');
-    await frame.locator('.leaf-page').waitFor({ timeout: 6000 });
+    await frame.locator('.leaf-page').first().waitFor({ timeout: 6000 });
   });
 
   await step('collections: the ones on the site come back, and a new one can be built', async () => {

@@ -3,13 +3,14 @@
 // profile and the wallet.
 // Hash routes: #/  #/catalog[?genre=&sort=&q=&focus=1]  #/shelf/<popular|collection id>
 //              #/s/<slug>  #/r/<slug>/<page>  #/library[?tab=reading|read|bought]
-//              #/profile  #/wallet   (#/library?tab=wallet still leads to the wallet)
+//              #/profile  #/wallet  #/plans   (#/library?tab=wallet still leads to the wallet)
 // ?preview=1 turns the page into the admin's live preview (fed by postMessage).
 
 import { createI18n, detectLang, UI_LANGS } from '../core/i18n.js';
 import { createProgressStore, createPrefs } from '../core/progress.js';
 import { TestPaymentProvider, createPurchaseStore, buyCoins, buyStory, unlockChapter } from '../core/payments.js';
-import { createWallet, createUnlockStore, COIN_PACKS } from '../core/wallet.js';
+import { createWallet, createUnlockStore } from '../core/wallet.js';
+import { PLANS, PACKS, BILLINGS, planById, planPrice, monthlyEquivalent, topUpBonus, createPlanStore, changeKind, chargeFor, introApplies, choosePlan, accruePlan } from '../core/plans.js';
 import { filterCatalog, sortCatalog, facets, wasUpdated, similarStories, completionOf, SORTS, FREE_STEPS, TYPES, GENRES } from '../core/catalog.js';
 import { readerSlots, freePages, isPaidStory, paidPages, clampReadable, pageCount, chapterCount } from '../core/paywall.js';
 import { chaptersOf, chapterUnlocked } from '../core/chapters.js';
@@ -26,17 +27,21 @@ const progress = createProgressStore();
 const purchases = createPurchaseStore();
 const wallet = createWallet();
 const unlocks = createUnlockStore();
+const plans = createPlanStore();
 const i18n = createI18n(prefs.get().lang || detectLang());
 const t = i18n.t;
 const PREVIEW = new URLSearchParams(location.search).has('preview');
 const FONT_STEPS = [16, 17, 18, 20, 22, 24];
 const READ_THEMES = ['light', 'sepia', 'dark'];
-const APP_THEMES = ['dark', 'light'];
+const APP_THEMES = ['light', 'dark'];
+const GENRE_DOTS = { romance: '#f29bb4', drama: '#8f9cff', fantasy: '#6fd0a8', mystery: '#f5a65b', other: '#c7bfb4' };
 
-/* The provider is the only way money could ever enter: it sells coins, and coins then
-   open chapters and whole stories. The top-up sheet is its confirmation surface, so the
-   test provider adds no second dialog; a real provider would open its checkout here. */
+/* The provider is the only way money could ever enter: it sells coins and reading plans,
+   and coins then open chapters and whole stories. The top-up sheet is its confirmation
+   surface, so the test provider adds no second dialog there; a plan gets a checkout
+   sheet of its own (planProvider). A real provider would open its checkout here. */
 const provider = new TestPaymentProvider({ confirm: async () => true });
+const planProvider = new TestPaymentProvider({ confirm: (item) => openPlanCheckout(item) });
 
 /* ---------------- data ---------------- */
 
@@ -77,6 +82,9 @@ const storyType = (s) => (TYPES.includes(s.type) ? s.type : 'story');
 const spot = (s) => esc(s.accent || '#c4583a');
 const slugUrl = (s) => encodeURIComponent(s.slug);
 const coinsText = (n) => `${n}\u00a0${i18n.tp('unit.coins', n)}`;
+/** A price in dollars, the way the interface language writes it. */
+const usd = (x) => new Intl.NumberFormat(i18n.lang, { style: 'currency', currency: 'USD', minimumFractionDigits: x % 1 ? 2 : 0 }).format(x);
+const planName = (id) => t('plan.' + id);
 const stripNum = (s) => String(s).replace(/^\d+\s*/, '');
 /** A story is finished when the reader turned its last page. */
 const isFinished = (s, prog) => Boolean(s) && Boolean(prog) && pageCount(s) > 0 && prog.page >= pageCount(s) - 1;
@@ -97,7 +105,7 @@ function applyLang() {
 
 function currentTheme() {
   const th = document.documentElement.dataset.theme;
-  return READ_THEMES.includes(th) ? th : 'dark';
+  return READ_THEMES.includes(th) ? th : 'light';
 }
 
 /** The browser chrome takes the colour of what is under it: the page in the reader, the ground elsewhere. */
@@ -105,7 +113,7 @@ function syncThemeColor() {
   const cs = getComputedStyle(document.documentElement);
   const v = document.body.dataset.view;
   const name = v === 'r' ? '--rd-bg' : document.body.classList.contains('is-grouped') ? '--grouped' : '--bg';
-  const c = cs.getPropertyValue(name).trim() || '#000';
+  const c = cs.getPropertyValue(name).trim() || '#fdfcfc';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', c);
 }
 
@@ -137,44 +145,60 @@ const TABS = [
 
 let currentTab = 'home';
 
+/**
+ * The shell: on a phone a floating pill of four tabs at the bottom; on a wide screen a
+ * top bar with the brand, the same four links, Plans, the balance and the plan button.
+ */
 function renderTabbar() {
   if (!tabbar) return;
   const bal = wallet.balance();
+  const plan = plans.get().plan;
   tabbar.setAttribute('aria-label', t('nav.sections'));
   tabbar.innerHTML = `<a class="side-brand" href="#/" aria-label="Pagelark, ${esc(t('nav.home'))}">${icon('mark')}<span>Pagelark</span></a>
-    ${TABS.map(([id, href, ic, key]) => `<a class="tab" data-tab="${id}" href="${href}">${icon(ic, 'ic-off')}${icon(ic + '-fill', 'ic-on')}<span>${esc(t(key))}</span></a>`).join('')}
+    <div class="tabs">
+      ${TABS.map(([id, href, ic, key]) => `<a class="tab" data-tab="${id}" href="${href}">${icon(ic, 'ic-off')}${icon(ic + '-fill', 'ic-on')}<span>${esc(t(key))}</span></a>`).join('')}
+      <a class="nav-link" data-tab="plans" href="#/plans"><span>${esc(t('nav.plans'))}</span></a>
+    </div>
     <div class="side-bal">
-      <span class="side-bal-cap">${esc(t('wallet.balance'))}</span>
-      <span class="side-bal-fig"><span>${bal}</span>${coin('icon')}<span class="sr-only">${esc(i18n.tp('unit.coins', bal))}</span></span>
-      <button class="btn btn-secondary btn-sm" data-act="topup">${esc(t('wallet.topUp'))}</button>
+      <a class="balpill" href="#/wallet" aria-label="${esc(t('wallet.balance'))}: ${esc(coinsText(bal))}">${coin()}<span aria-hidden="true">${bal}</span></a>
+      <a class="btn btn-primary btn-sm side-plan" href="#/plans">${esc(plan === 'free' ? t('plan.cta') : planName(plan))}</a>
     </div>`;
   markTab(currentTab);
 }
 
 function markTab(id) {
   currentTab = id;
-  for (const a of tabbar?.querySelectorAll('.tab') || []) {
+  for (const a of tabbar?.querySelectorAll('[data-tab]') || []) {
     if (a.dataset.tab === id) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
 }
 
 /**
- * The navigation bar: a back button on pushed screens, a small centred title that
- * appears once the large title (or the hero) has scrolled under it, actions on the right.
+ * The navigation bar on a phone: a back button on pushed screens (or the brand on the
+ * home screen), a small centred title that appears once the big headline has scrolled
+ * under it, actions on the right. On a wide screen only the back link stays.
  */
-function navBar({ title = '', back = '', right = '', over = false } = {}) {
-  return `<header class="nav${over ? ' nav-over' : ''}" data-nav>
+function navBar({ title = '', back = '', right = '', over = false, brand = false } = {}) {
+  const left = back
+    ? `<a class="navbtn" href="${back}" data-back aria-label="${esc(t('nav.back'))}">${icon('back')}</a>`
+    : brand ? `<a class="nav-brand" href="#/" aria-label="Pagelark">${icon('mark')}<span>Pagelark</span></a>` : '';
+  return `<header class="nav${over ? ' nav-over' : ''}${back ? ' has-back' : ''}" data-nav>
     <div class="nav-row">
-      <div class="nav-l">${back ? `<a class="navbtn" href="${back}" data-back aria-label="${esc(t('nav.back'))}">${icon('back')}</a>` : ''}</div>
+      <div class="nav-l">${left}</div>
       <p class="nav-title" aria-hidden="true">${esc(title)}</p>
       <div class="nav-r">${right}</div>
     </div>
   </header>`;
 }
 
-function largeTitle(title, { brand = false } = {}) {
-  return `<div class="lt"><h1 class="lt-h${brand ? ' lt-brand' : ''}">${brand ? icon('mark') : ''}<span>${esc(title)}</span></h1></div>`;
+function largeTitle(title, { sub = '' } = {}) {
+  return `<div class="lt"><h1 class="lt-h"><span>${esc(title)}</span></h1>${sub ? `<p class="lt-sub">${esc(sub)}</p>` : ''}</div>`;
+}
+
+/** The thin strip on top of the home and plans pages: payments are a test, and plans exist. */
+function promoHtml() {
+  return `<a class="promo" href="#/plans"><span class="promo-t"><span class="testdot" aria-hidden="true"></span>${esc(t('promo.text'))}</span><span class="promo-pill">${esc(t('promo.cta'))}</span></a>`;
 }
 
 function coinPill() {
@@ -290,9 +314,10 @@ function slideHtml(s, i, n) {
   const blurb = String(s.description || '').trim();
   return `<li class="slide" style="--spot:${spot(s)}" aria-roledescription="slide" aria-label="${esc(t('home.slide', { n: i + 1, total: n }))}">
     <a class="slide-link" href="#/s/${slugUrl(s)}">
-      ${s.cover ? `<span class="slide-bg" aria-hidden="true"><img src="${esc(media(s.cover))}" alt="" loading="lazy" decoding="async"></span>` : ''}
-      <span class="slide-art">${coverHtml(s, 'cover', i > 0)}</span>
-      <span class="slide-scrim" aria-hidden="true"></span>
+      <span class="slide-stage grain" aria-hidden="true">
+        <span class="orb orb-a"></span><span class="orb orb-b"></span>
+        <span class="slide-art">${coverHtml(s, 'cover', i > 0)}</span>
+      </span>
       <span class="slide-body">
         <span class="slide-title" lang="${esc(s.lang)}">${esc(s.title)}</span>
         <span class="slide-meta">${esc(meta.join(' · '))}</span>
@@ -300,7 +325,7 @@ function slideHtml(s, i, n) {
       </span>
     </a>
     <div class="slide-act">
-      <a class="slide-go" href="#/r/${slugUrl(s)}/${canResume ? resumeAt + 1 : 1}">${icon('play')}${esc(canResume ? t('story.continue', { n: resumeAt + 1 }) : t('story.read'))}</a>
+      <a class="slide-go" href="#/r/${slugUrl(s)}/${canResume ? resumeAt + 1 : 1}"><span class="play-dot" aria-hidden="true">${icon('play')}</span><span>${esc(canResume ? t('story.continue', { n: resumeAt + 1 }) : t('story.read'))}</span></a>
       <span class="slide-tag">${tag}</span>
     </div>
   </li>`;
@@ -385,9 +410,24 @@ function howItWorks() {
   </section>`;
 }
 
+/** The band near the end of the home page that points at the plans. */
+function plansBand() {
+  const st = plans.get();
+  const pop = PLANS.find((p) => p.popular);
+  if (st.plan !== 'free') return '';
+  return `<section class="band-plans grain" aria-labelledby="h-plans">
+    <span class="orb orb-a" aria-hidden="true"></span><span class="orb orb-b" aria-hidden="true"></span>
+    <div class="bp-text">
+      <h2 id="h-plans">${esc(t('band.plansTitle'))}</h2>
+      <p>${esc(t('band.plansBody', { plan: planName(pop.id), n: pop.coins, price: usd(pop.month) }))}</p>
+    </div>
+    <a class="btn btn-light" href="#/plans">${esc(t('home.heroPlans'))}</a>
+  </section>`;
+}
+
 function welcomeHtml() {
   return `<section class="welcome shelf-empty" aria-labelledby="empty-title">
-    <div class="welcome-art" aria-hidden="true"><span></span><span></span><span>${icon('mark')}</span></div>
+    <div class="welcome-art grain" aria-hidden="true"><span class="orb orb-a"></span><span class="orb orb-b"></span><span class="welcome-mark">${icon('mark')}</span></div>
     <h2 id="empty-title">${esc(t('home.emptyTitle'))}</h2>
     <p>${esc(t('home.emptyBody'))}</p>
   </section>`;
@@ -398,7 +438,18 @@ async function viewHome() {
   const entries = cat.stories;
   const bySlug = new Map(entries.map((s) => [s.slug, s]));
   const reading = progress.all().filter((p) => bySlug.has(p.slug) && (p.page > 0 || owned(p.slug)) && !isFinished(bySlug.get(p.slug), p));
-  const head = `${navBar({ title: 'Pagelark', right: coinPill() })}${largeTitle('Pagelark', { brand: true })}`;
+  const first = reading[0] ? `#/r/${encodeURIComponent(reading[0].slug)}/${reading[0].page + 1}` : entries.length ? `#/s/${slugUrl(featuredOf(entries)[0])}` : '#/catalog';
+  const head = `${promoHtml()}${navBar({ title: 'Pagelark', right: coinPill(), brand: true })}
+    <section class="hero-home">
+      <h1 class="hh-title">${esc(t('home.heroTitle'))}</h1>
+      <div class="hh-side">
+        <p>${esc(t('home.heroBody'))}</p>
+        <div class="hh-acts">
+          ${entries.length ? `<a class="btn btn-primary" href="${first}">${esc(t(reading[0] ? 'home.heroContinue' : 'home.heroRead'))}</a>` : ''}
+          <a class="btn btn-secondary" href="#/plans">${esc(t('home.heroPlans'))}</a>
+        </div>
+      </div>
+    </section>`;
   if (!entries.length) {
     app.innerHTML = `<div class="screen home is-empty">${head}${welcomeHtml()}${howItWorks()}</div>`;
     return;
@@ -446,12 +497,12 @@ async function viewHome() {
     const chips = genres.length > 1
       ? `<section class="sec row-genres" aria-labelledby="h-genres">
           <div class="sec-h"><h2 id="h-genres">${esc(t('home.genres'))}</h2><a class="more" href="#/catalog">${esc(t('home.allStories'))}${icon('chevron')}</a></div>
-          <ul class="gchips">${genres.map((x) => `<li><a class="gchip" href="#/catalog?genre=${x.g}">${esc(t('genre.' + x.g))}<i>${x.n}</i></a></li>`).join('')}</ul>
+          <ul class="gchips">${genres.map((x) => `<li><a class="gchip" href="#/catalog?genre=${x.g}"><span class="gdot" style="--g:${GENRE_DOTS[x.g] || GENRE_DOTS.other}" aria-hidden="true"></span>${esc(t('genre.' + x.g))}<i>${x.n}</i></a></li>`).join('')}</ul>
         </section>`
       : '';
     body = `${chips}${rows.join('')}`;
   }
-  app.innerHTML = `<div class="screen home">${head}${carouselHtml(slides)}${cont}${body}</div>`;
+  app.innerHTML = `<div class="screen home">${head}${carouselHtml(slides)}${cont}${body}${plansBand()}</div>`;
   bindCarousel();
 }
 
@@ -817,7 +868,7 @@ async function buyWholeStory(s) {
   let r = buyStory({ wallet, store: purchases, story: s });
   if (r.status === 'short') {
     toast(i18n.tp('paywall.short', r.need));
-    const top = await openTopUp();
+    const top = await openTopUp({ need: r.need });
     if (top?.status !== 'paid') return false;
     r = buyStory({ wallet, store: purchases, story: s });
     if (r.status === 'short') { toast(i18n.tp('paywall.short', r.need)); return false; }
@@ -832,38 +883,57 @@ function viewNotFound() {
 
 /* ---------------- money: the top-up ---------------- */
 
+/** The packs as a radio group: coins, the plan's bonus on top, what it would cost. */
 function packsHtml(start) {
   const balance = wallet.balance();
-  return `<div class="group has-icons packs" role="radiogroup" aria-label="${esc(t('wallet.topUpTitle'))}">
-    ${COIN_PACKS.map((n) => `<label class="cell pack">
-      <span class="cell-ic is-tint pack-ic">${coin()}</span>
-      <span class="cell-main"><span class="cell-title">${esc(coinsText(n))}</span><span class="cell-sub">${esc(t('wallet.after', { n: balance + n }))}</span></span>
-      <input type="radio" name="pack" value="${n}"${n === start ? ' checked' : ''}><span class="radio" aria-hidden="true"></span>
-    </label>`).join('')}
+  const plan = plans.get().plan;
+  return `<div class="packs" role="radiogroup" aria-label="${esc(t('wallet.topUpTitle'))}">
+    ${PACKS.map(({ coins: n, price }) => {
+      const b = topUpBonus(plan, n);
+      return `<label class="pack">
+        <input type="radio" name="pack" value="${n}"${n === start ? ' checked' : ''}>
+        <span class="pack-fig"><b>${n}</b>${coin()}${b ? `<span class="pack-bonus">+${b}</span>` : ''}</span>
+        <span class="pack-sub">${esc(t('wallet.after', { n: balance + n + b }))}</span>
+        <span class="pack-price">${esc(usd(price))}</span>
+      </label>`;
+    }).join('')}
   </div>`;
 }
 
 const topUpLabel = (n) => `${esc(t('wallet.topUpBy'))} ${priceHtml(n)}`;
+const packFor = (need = 0) => (PACKS.find((p) => p.coins >= need) || PACKS[PACKS.length - 1]).coins;
 
-/** The one place money enters: a pack of test coins, chosen in a sheet built like a payment screen. */
-async function openTopUp() {
-  const start = COIN_PACKS[Math.min(1, COIN_PACKS.length - 1)];
-  const amount = (n) => `<span class="balance-fig"><b>+${n}</b>${coin('icon')}</span>`;
+/** Buys a pack through the provider, with the plan's bonus, and says how it went. */
+async function topUp(n) {
+  const pack = PACKS.find((p) => p.coins === n) || { coins: n, price: 0 };
+  const bonus = topUpBonus(plans.get().plan, n);
+  const r = await buyCoins({ provider, wallet, coins: n, price: pack.price, bonus, title: t('wallet.topUpTitle') });
+  if (r.status === 'paid') toast(bonus ? t('wallet.topUpBonusDone', { n: bonus }) : t('wallet.topUpDone'));
+  else if (r.status === 'failed') toast(t('buy.failed'));
+  renderTabbar();
+  return r;
+}
+
+/** The one sheet money enters through: a pack of test coins, chosen like on a payment screen. */
+async function openTopUp({ need = 0 } = {}) {
+  const start = need ? packFor(need) : PACKS[Math.min(1, PACKS.length - 1)].coins;
+  const plan = plans.get().plan;
+  const amount = (n) => `<span class="balance-fig"><b>+${n + topUpBonus(plan, n)}</b>${coin('icon')}</span>`;
   const picked = await openSheet(
     `<div class="sheet-head"><h2>${esc(t('wallet.topUpTitle'))}</h2><button class="navbtn" data-close aria-label="${esc(t('reader.close'))}">${icon('close')}</button></div>
      <div class="sheet-body">
        <div class="topup-amount">
          <p class="topup-figure" aria-live="polite">${amount(start)}</p>
          <span class="balance-unit">${esc(t('wallet.balance'))}: ${esc(coinsText(wallet.balance()))}</span>
-         <span class="testtag" style="margin-top:10px">${esc(t('app.testMode'))}</span>
        </div>
        <p class="topup-text">${esc(t('wallet.topUpBody'))}</p>
        ${packsHtml(start)}
+       ${plan === 'free' ? `<a class="topup-plan" href="#/plans" data-close>${icon('sparkle', 'icon-s')}<span>${esc(t('wallet.planNudge', { n: Math.max(...PLANS.map((p) => p.bonus)) }))}</span>${icon('chevron', 'icon-s')}</a>` : ''}
      </div>
-     <div class="sheet-foot"><button class="btn btn-primary" data-act="topup-go" data-close="${start}">${topUpLabel(start)}</button></div>`,
+     <div class="sheet-foot"><button class="btn btn-primary" data-act="topup-go" data-close="${start}">${topUpLabel(start)}</button><span class="testtag">${esc(t('app.testMode'))}</span></div>`,
     {
       label: t('wallet.topUpTitle'),
-      cls: 'is-tinted topup-sheet',
+      cls: 'topup-sheet',
       onMount(d) {
         const go = d.querySelector('[data-act=topup-go]');
         const fig = d.querySelector('.topup-figure');
@@ -878,18 +948,204 @@ async function openTopUp() {
   );
   const n = Number(picked);
   if (!Number.isFinite(n) || n <= 0) return null;
-  const r = await buyCoins({ provider, wallet, coins: n, title: t('wallet.topUpTitle') });
-  if (r.status === 'paid') toast(t('wallet.topUpDone'));
-  else if (r.status === 'failed') toast(t('buy.failed'));
-  renderTabbar();
-  return r;
+  return topUp(n);
 }
 
-/* ---------------- reader ---------------- */
+/* ---------------- money: reading plans ---------------- */
+
+/** The checkout sheet a plan purchase confirms in (the test provider's confirm step). */
+function openPlanCheckout(item) {
+  const plan = planById(item.plan);
+  const st = plans.get();
+  const kind = changeKind(st, plan.id, item.billing);
+  const renew = new Date();
+  renew.setMonth(renew.getMonth() + (item.billing === 'year' ? 12 : 1));
+  const intro = introApplies(st, plan, item.billing);
+  const row = (k, v) => `<div class="co-row"><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
+  return openSheet(
+    `<div class="sheet-head"><h2>${esc(t(kind === 'upgrade' ? 'checkout.upgradeTitle' : 'checkout.title', { plan: planName(plan.id) }))}</h2><button class="navbtn" data-close aria-label="${esc(t('reader.close'))}">${icon('close')}</button></div>
+     <div class="sheet-body">
+       <div class="co-card grain plan-${plan.id}"><span class="orb orb-a" aria-hidden="true"></span><span class="orb orb-b" aria-hidden="true"></span>
+         <p class="co-name">${esc(planName(plan.id))}</p>
+         <p class="co-amt">${esc(usd(item.price))}<span>${esc(t(intro ? 'checkout.firstMonth' : item.billing === 'year' ? 'plans.perYear' : 'plans.perMonth'))}</span></p>
+       </div>
+       <dl class="co-list">
+         ${row(t('checkout.today'), esc(usd(item.price)))}
+         ${row(t('checkout.coinsNow'), `+${priceHtml(plan.coins)}`)}
+         ${row(t('checkout.monthly'), esc(t('checkout.monthlyValue', { n: plan.coins })))}
+         ${row(t('checkout.renews'), esc(t('checkout.renewsValue', { date: i18n.date(renew.getTime()), price: usd(planPrice(plan, item.billing)) })))}
+       </dl>
+       <p class="pw-note">${icon('info', 'icon-s')}<span><b>${esc(t('app.testMode'))}.</b> ${esc(t('checkout.note'))}</span></p>
+     </div>
+     <div class="sheet-foot"><button class="btn btn-primary" data-act="plan-go" data-close="true">${esc(t('checkout.pay', { price: usd(item.price) }))}</button></div>`,
+    { label: t('checkout.title', { plan: planName(plan.id) }), cls: 'checkout-sheet' },
+  ).then((v) => v === true);
+}
+
+/** A change that waits for the end of the period (a smaller plan, or a cancel) is confirmed here. */
+function openPlanLater(kind, plan, billing) {
+  const st = plans.get();
+  const date = i18n.date(st.renewsAt);
+  const body = kind === 'cancel'
+    ? t('plans.cancelBody', { plan: planName(st.plan), date })
+    : t('plans.laterBody', { plan: planName(plan.id), date, billing: t(billing === 'year' ? 'plans.yearly' : 'plans.monthly') });
+  return openSheet(
+    `<div class="sheet-head"><h2>${esc(t(kind === 'cancel' ? 'plans.cancelTitle' : 'plans.laterTitle'))}</h2><button class="navbtn" data-close aria-label="${esc(t('reader.close'))}">${icon('close')}</button></div>
+     <div class="sheet-body"><p class="topup-text">${esc(body)}</p></div>
+     <div class="sheet-foot"><button class="btn btn-primary" data-act="plan-later" data-close="true">${esc(t(kind === 'cancel' ? 'plans.cancelGo' : 'plans.laterGo'))}</button><button class="btn btn-secondary" data-close="false">${esc(t('plans.keep'))}</button></div>`,
+    { label: t(kind === 'cancel' ? 'plans.cancelTitle' : 'plans.laterTitle') },
+  ).then((v) => v === true);
+}
+
+async function pickPlan(planId, billing) {
+  const kind = changeKind(plans.get(), planId, billing);
+  if (kind === 'current') return;
+  if ((kind === 'later' || kind === 'cancel') && !(await openPlanLater(kind, planById(planId), billing))) return;
+  const r = await choosePlan({ provider: planProvider, store: plans, wallet, planId, billing, now: Date.now(), title: planName(planId) });
+  if (r.status === 'paid') toast(t('plans.done', { plan: planName(planId), n: r.coins }));
+  else if (r.status === 'done') toast(t(r.kind === 'cancel' ? 'plans.cancelDone' : r.kind === 'resume' ? 'plans.resumeDone' : 'plans.laterDone', { plan: planName(planId), date: i18n.date(r.at || plans.get().renewsAt) }));
+  else if (r.status === 'failed') toast(t('buy.failed'));
+  renderTabbar();
+  rerender();
+}
+
+/** What each plan gives, as a short list under its card. */
+function planFeatures(p) {
+  if (p.id === 'free') return [t('plans.f.free1'), t('plans.f.free2'), t('plans.f.free3'), t('plans.f.free4')];
+  const out = [t('plans.f.coins', { n: p.coins }), t('plans.f.bonus', { n: p.bonus }), t('plans.f.rollover')];
+  if (p.intro) out.push(t('plans.f.intro', { price: usd(p.intro) }));
+  if (p.popular) out.push(t('plans.f.year'));
+  if (p.id === 'collector') out.push(t('plans.f.best'));
+  out.push(t('plans.f.cancel'));
+  return out;
+}
+
+let billingChoice = 'month';
+
+async function viewPlans(query) {
+  const st = plans.get();
+  if (query?.get('billing') && BILLINGS.includes(query.get('billing'))) billingChoice = query.get('billing');
+  else if (st.plan !== 'free') billingChoice = st.billing;
+  const billing = billingChoice;
+  const cta = (p) => {
+    const kind = changeKind(st, p.id, billing);
+    if (kind === 'current') return t(p.id === 'free' ? 'plans.ctaCurrentFree' : 'plans.ctaCurrent');
+    if (kind === 'resume') return t('plans.ctaResume', { plan: planName(p.id) });
+    if (kind === 'cancel') return t('plans.ctaFree');
+    if (kind === 'later') return t('plans.ctaLater', { date: i18n.date(st.renewsAt) });
+    if (kind === 'upgrade') return t('plans.ctaUpgrade', { plan: planName(p.id) });
+    return t('plans.ctaStart', { plan: planName(p.id) });
+  };
+  const priceBlock = (p) => {
+    if (!p.month) return `<p class="plan-price"><span class="plan-amt">${esc(usd(0))}</span><span class="plan-per">${esc(t('plans.perMonth'))}</span></p><p class="plan-note">${esc(t('plans.freeNote'))}</p>`;
+    const intro = introApplies(st, p, billing);
+    const amt = intro ? p.intro : monthlyEquivalent(p, billing);
+    const note = intro ? t('plans.introNote', { price: usd(p.month) })
+      : billing === 'year' ? t('plans.yearNote', { price: usd(planPrice(p, 'year')) })
+      : t('plans.monthNote');
+    return `<p class="plan-price"><span class="plan-amt">${esc(usd(amt))}</span><span class="plan-per">${esc(t(intro ? 'plans.firstMonth' : 'plans.perMonth'))}</span>${billing === 'year' ? `<s class="plan-was">${esc(usd(p.month))}</s>` : ''}</p><p class="plan-note">${esc(note)}</p>`;
+  };
+  const status = st.plan === 'free' ? '' : `<section class="plan-status" aria-label="${esc(t('plans.yours'))}">
+      <p><b>${esc(t('plans.yoursIs', { plan: planName(st.plan) }))}</b> · ${esc(t(st.billing === 'year' ? 'plans.yearly' : 'plans.monthly'))}</p>
+      <p class="ps-sub">${esc(st.cancelAt ? t('plans.endsOn', { date: i18n.date(st.renewsAt) })
+        : st.next ? t('plans.switchesOn', { date: i18n.date(st.renewsAt), plan: planName(st.next.split(':')[0]) })
+        : t('plans.nextCoins', { n: planById(st.plan).coins, date: i18n.date(st.nextCoinsAt) }))}</p>
+      ${st.cancelAt || st.next ? `<button class="btn btn-secondary btn-sm" data-plan="${st.plan}" data-billing="${st.billing}">${esc(t('plans.ctaResume', { plan: planName(st.plan) }))}</button>`
+        : `<button class="btn btn-secondary btn-sm" data-plan="free" data-billing="month">${esc(t('plans.cancel'))}</button>`}
+    </section>`;
+  const faq = ['test', 'when', 'keep', 'change', 'bonus'];
+  app.innerHTML = `<div class="screen plans-screen">
+    ${promoHtml()}
+    ${navBar({ title: t('nav.plans'), right: coinPill(), brand: true })}
+    <header class="plans-head">
+      <h1 class="ph-title">${esc(t('plans.title'))}</h1>
+      <div class="ph-side">
+        <p>${esc(t('plans.sub'))}</p>
+        <div class="billing" role="radiogroup" aria-label="${esc(t('plans.billing'))}">
+          ${BILLINGS.map((b) => `<label><input type="radio" name="billing" value="${b}"${b === billing ? ' checked' : ''}><span>${esc(t(b === 'year' ? 'plans.yearly' : 'plans.monthly'))}${b === 'year' ? `<i class="save">${esc(t('plans.save'))}</i>` : ''}</span></label>`).join('')}
+        </div>
+      </div>
+    </header>
+    ${status}
+    <ul class="plan-grid">
+      ${PLANS.map((p, i) => `<li class="plan plan-${p.id}${p.popular ? ' is-popular' : ''}${st.plan === p.id ? ' is-current' : ''}">
+        <div class="plan-card${p.popular ? ' grain' : ''}">
+          ${p.popular ? '<span class="orb orb-a" aria-hidden="true"></span><span class="orb orb-b" aria-hidden="true"></span>' : ''}
+          <div class="plan-top">
+            <h2>${esc(planName(p.id))}</h2>
+            ${st.plan === p.id ? `<span class="plan-badge">${esc(t('plans.yours'))}</span>` : p.popular ? `<span class="plan-badge">${esc(t('plans.popular'))}</span>` : ''}
+          </div>
+          <p class="plan-coins">${p.coins ? `<b>${p.coins}</b>${coin()}<span>${esc(t('plans.coinsMonth'))}</span>` : `<span>${esc(t('plans.freeCoins'))}</span>`}</p>
+          <div class="plan-bottom">${priceBlock(p)}</div>
+        </div>
+        <button class="btn btn-primary plan-cta" data-plan="${p.id}" data-billing="${billing}"${changeKind(st, p.id, billing) === 'current' ? ' disabled' : ''}>${esc(cta(p))}</button>
+        <p class="plan-plus">${esc(i === 0 ? t('plans.includes') : t('plans.everythingIn', { plan: planName(PLANS[i - 1].id) }))}</p>
+        <ul class="plan-feats">${planFeatures(p).map((f) => `<li>${icon('check', 'icon-s')}<span>${esc(f)}</span></li>`).join('')}</ul>
+      </li>`).join('')}
+    </ul>
+    <section class="plans-more">
+      <div class="pm-text"><h2>${esc(t('plans.packsTitle'))}</h2><p>${esc(t('plans.packsBody'))}</p></div>
+      <ul class="pm-packs">${PACKS.map((x) => `<li><b>${x.coins}</b>${coin()}<span>${esc(usd(x.price))}</span></li>`).join('')}</ul>
+      <a class="btn btn-secondary" href="#/wallet">${esc(t('wallet.topUp'))}</a>
+    </section>
+    <section class="faq" aria-labelledby="h-faq">
+      <h2 id="h-faq">${esc(t('plans.faq'))}</h2>
+      ${faq.map((k) => `<details class="faq-item"><summary>${esc(t('plans.q.' + k))}${icon('plus', 'icon-s')}</summary><p>${esc(t('plans.a.' + k))}</p></details>`).join('')}
+    </section>
+    <div class="foot-act"><span class="testtag">${esc(t('app.testMode'))}</span></div>
+  </div>`;
+  app.querySelector('.billing').addEventListener('change', (e) => {
+    billingChoice = e.target.value;
+    rerender();
+  });
+  app.querySelectorAll('[data-plan]').forEach((b) => b.addEventListener('click', () => pickPlan(b.dataset.plan, b.dataset.billing)));
+}
+
+/* ---------------- reader ----------------
+   One strip holds every page the reader may open, in order and across chapters: a
+   chapter simply begins on the next page with its title at the top, a locked chapter
+   is a page with its price, and the story ends on a last page. The strip follows the
+   finger and settles on a page; taps, arrows, the keyboard and a sideways trackpad
+   swipe turn pages too. On a wide screen the neighbouring pages show at the sides. */
 
 let cleanupReader = null;
 
-function leafHtml(story, slot, acc) {
+/** The reader's pages: readerSlots without the separate chapter cards. The chapter title
+    moves onto the first page (or the paywall) that follows it. `map[i]` turns an index
+    into readerSlots into an index here. */
+function flowOf(story, acc) {
+  const raw = readerSlots(story, acc);
+  const flow = [];
+  const map = [];
+  let opener = false;
+  for (const s of raw) {
+    map.push(flow.length);
+    if (s.type === 'chapter') { opener = true; continue; }
+    flow.push(opener ? { ...s, opener: true } : s);
+    opener = false;
+  }
+  return { flow, map: map.map((i) => Math.min(i, flow.length - 1)) };
+}
+
+function openerHtml(story, ch, acc) {
+  const title = ch.title.trim();
+  const state = ch.free ? '' : chapterUnlocked(ch, acc) ? ` · ${t('chapter.open')}` : ` · ${t('chapter.locked')}`;
+  return `<header class="opener chcard">
+    <span class="opener-num" aria-hidden="true">${ch.number}</span>
+    <h2 class="opener-title" lang="${esc(story.lang)}"><span class="sr-only">${esc(t('chapter.n', { n: ch.number }))}. </span>${esc(title || t('chapter.untitled'))}</h2>
+    <p class="opener-meta">${esc(t('chapter.n', { n: ch.number }))} · ${esc(t('pages', { n: ch.pageCount }))}${esc(state)}</p>
+  </header>`;
+}
+
+/** The plan line under a paywall: the smallest plan whose monthly coins cover this price. */
+function planHint(price) {
+  const st = plans.get();
+  if (st.plan !== 'free') return '';
+  const p = PLANS.find((x) => x.coins >= price && x.id !== 'free') || PLANS[PLANS.length - 1];
+  return `<a class="pw-plan" href="#/plans">${icon('sparkle', 'icon-s')}<span>${esc(t('paywall.planHint', { plan: t('plan.' + p.id), n: p.coins }))}</span>${icon('chevron', 'icon-s')}</a>`;
+}
+
+function leafHtml(story, slot, acc, i) {
   const chs = chaptersOf(story);
   const ch = chs[slot.ci ?? 0] || chs[0];
   if (slot.type === 'page') {
@@ -898,20 +1154,12 @@ function leafHtml(story, slot, acc) {
     const sub = chs.length > 1 && !ch.implicit ? `${t('chapter.n', { n: 1 })}${title ? ' · ' + title : ''}` : story.author || '';
     const head = slot.index === 0
       ? `<header class="opening"><h1 lang="${esc(story.lang)}">${esc(story.title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</header>`
-      : '';
+      : slot.opener ? openerHtml(story, ch, acc) : '';
     return `<div class="leaf-inner">
       ${head}
-      ${p.image ? `<figure class="plate"><img src="${esc(media(p.image))}" alt="${esc(p.alt || '')}" width="1200" height="800" decoding="async"></figure>` : ''}
-      <div class="prose${slot.index === 0 ? ' prose-first' : ''}" lang="${esc(story.lang)}">${renderPageText(p.text)}</div>
+      ${p.image ? `<figure class="plate"><img src="${esc(media(p.image))}" alt="${esc(p.alt || '')}" width="1200" height="800" loading="lazy" decoding="async"></figure>` : ''}
+      <div class="prose${slot.index === 0 || slot.opener ? ' prose-first' : ''}" lang="${esc(story.lang)}">${renderPageText(p.text)}</div>
       <p class="folio-num" aria-hidden="true">${slot.index + 1}</p>
-    </div>`;
-  }
-  if (slot.type === 'chapter') {
-    const title = ch.title.trim();
-    return `<div class="leaf-inner chcard">
-      <span class="chcard-num" aria-hidden="true">${ch.number}</span>
-      <h2 class="chcard-title" lang="${esc(story.lang)}"><span class="sr-only">${esc(t('chapter.n', { n: ch.number }))}. </span>${esc(title || t('chapter.untitled'))}</h2>
-      <p class="chcard-meta">${esc(t('chapter.n', { n: ch.number }))} · ${esc(t('pages', { n: ch.pageCount }))}${ch.free ? '' : chapterUnlocked(ch, acc) ? ` · ${esc(t('chapter.open'))}` : ` · ${esc(t('chapter.locked'))}`}</p>
     </div>`;
   }
   if (slot.type === 'paywall') {
@@ -921,33 +1169,35 @@ function leafHtml(story, slot, acc) {
     const price = flat ? story.price : ch.price;
     const short = Math.max(0, price - balance);
     const rest = flat ? paidPages(story) : ch.pageCount - ch.freeUntil;
-    return `<div class="pw-scene" aria-hidden="true">
-        ${story.cover ? `<img class="pw-bg" src="${esc(media(story.cover))}" alt="">` : ''}
-        <span class="cv pw-thumb">${coverHtml(story, 'cover', false)}<span class="pw-lock">${icon('lock', 'ic-shut')}${icon('unlock', 'ic-open')}</span></span>
-      </div>
-      <section class="pw-sheet" aria-labelledby="pw-title">
-        <div class="grip" aria-hidden="true"></div>
-        <div class="pw-head">
-          <h2 class="pw-title" id="pw-title">${esc(flat ? t('paywall.title') : t('paywall.chapterTitle'))}</h2>
-          ${flat ? '' : `<p class="pw-ch" lang="${esc(story.lang)}">${esc(t('chapter.n', { n: ch.number }))}${ch.title.trim() ? ' · ' + esc(ch.title.trim()) : ''}</p>`}
-          <p class="pw-body">${esc(flat ? t('paywall.body', { rest: t('pages', { n: rest }) }) : t('paywall.chapterBody', { n: ch.number }))}</p>
+    const id = `pw-title-${i}`;
+    return `<div class="leaf-inner pw">
+      ${slot.opener ? openerHtml(story, ch, acc) : ''}
+      <section class="pw-sheet grain" aria-labelledby="${id}" style="--spot:${spot(story)}">
+        <div class="pw-top">
+          <span class="cv pw-thumb">${coverHtml(story, 'cover', true)}<span class="pw-lock">${icon('lock', 'ic-shut')}${icon('unlock', 'ic-open')}</span></span>
+          <div class="pw-head">
+            <h2 class="pw-title" id="${id}">${esc(flat ? t('paywall.title') : t('paywall.chapterTitle'))}</h2>
+            ${flat ? '' : `<p class="pw-ch" lang="${esc(story.lang)}">${esc(t('chapter.n', { n: ch.number }))}${ch.title.trim() ? ' · ' + esc(ch.title.trim()) : ''}</p>`}
+          </div>
         </div>
-        <p class="pw-price"><b aria-hidden="true">${price}</b>${coin('icon')}<span class="sr-only">${esc(t('story.price'))}: ${esc(t('coins', { n: price }))}</span></p>
+        <p class="pw-body">${esc(flat ? t('paywall.body', { rest: t('pages', { n: rest }) }) : t('paywall.chapterBody', { n: ch.number }))}</p>
+        <p class="pw-price"><b aria-hidden="true">${price}</b>${coin('icon')}<span class="pw-unit" aria-hidden="true">${esc(i18n.tp('unit.coins', price))}</span><span class="sr-only">${esc(t('story.price'))}: ${esc(t('coins', { n: price }))}</span></p>
         <p class="pw-balance"><span>${esc(t('wallet.balance'))}: <b>${esc(coinsText(balance))}</b></span>${short ? `<span class="pw-short">${esc(i18n.tp('paywall.short', short))}</span>` : ''}</p>
         <div class="pw-go">
-          <button class="btn btn-secondary btn-round pw-back" data-act="prev" aria-label="${esc(t('paywall.back'))}">${icon('back')}</button>
           <button class="btn btn-primary pw-buy" data-act="buy">${esc(flat ? t('paywall.buy') : t('paywall.unlockChapter'))}</button>
+          ${flat ? '' : `<button class="btn btn-secondary pw-whole" data-act="buy-whole"><span>${esc(t('paywall.buyWhole'))}</span>${priceHtml(story.price)}</button>`}
         </div>
-        ${flat ? '' : `<button class="btn btn-secondary pw-whole" data-act="buy-whole"><span>${esc(t('paywall.buyWhole'))}</span>${priceHtml(story.price)}</button>
-        ${perChapter > story.price ? `<p class="pw-bundle">${esc(t('paywall.bundleCheaper'))}</p>` : ''}`}
-        <p class="pw-note">${icon('info')}<span><b>${esc(t('app.testMode'))}.</b> ${esc(t('paywall.note'))}</span></p>
-      </section>`;
+        ${!flat && perChapter > story.price ? `<p class="pw-bundle">${esc(t('paywall.bundleCheaper'))}</p>` : ''}
+        ${PREVIEW ? '' : planHint(price)}
+        <p class="pw-note">${icon('info', 'icon-s')}<span><b>${esc(t('app.testMode'))}.</b> ${esc(t('paywall.note'))}</span></p>
+      </section>
+    </div>`;
   }
   return `<div class="leaf-inner theend">
-    <span class="end-ic" aria-hidden="true">${icon('check')}</span>
+    <span class="end-orb grain" aria-hidden="true" style="--spot:${spot(story)}">${icon('check')}</span>
     <h2>${esc(t('reader.end'))}</h2>
     <p>${esc(t('reader.endText', { title: story.title }))}</p>
-    ${PREVIEW ? '' : `<a class="btn btn-primary" href="#/catalog">${esc(t('reader.more'))}</a><a class="linkbtn" href="#/r/${slugUrl(story)}/1">${esc(t('story.restart'))}</a>`}
+    ${PREVIEW ? '' : `<div class="end-acts"><a class="btn btn-primary" href="#/catalog">${esc(t('reader.more'))}</a><a class="btn btn-secondary" href="#/r/${slugUrl(story)}/1">${esc(t('story.restart'))}</a></div>`}
   </div>`;
 }
 
@@ -965,8 +1215,8 @@ function trackHtml(story, acc, read = 0) {
 function renderReader(story, startSlot, { acc = access(story.slug), save = true } = {}) {
   cleanupReader?.();
   let have = acc;
-  let slots = readerSlots(story, have);
-  let at = Math.min(Math.max(0, startSlot), slots.length - 1);
+  let { flow: slots, map } = flowOf(story, have);
+  let at = map[Math.min(Math.max(0, startSlot), map.length - 1)] ?? 0;
   const total = pageCount(story);
   const chs = () => chaptersOf(story);
 
@@ -976,7 +1226,10 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
       <p class="rtitle"><b lang="${esc(story.lang)}">${esc(story.title)}</b><span class="rsub"></span></p>
       <button class="navbtn" data-act="settings" aria-label="${esc(t('reader.settings'))}">${icon('type')}</button>
     </header>
-    <main class="stage" id="stage" aria-live="polite"></main>
+    <main class="stage" id="stage" aria-roledescription="${esc(t('reader.book'))}">
+      <div class="strip"></div>
+      <p class="sr-only" aria-live="polite" id="reader-live"></p>
+    </main>
     <footer class="rbar rbar-bottom">
       <button class="navbtn" data-act="prev" aria-label="${esc(t('reader.prev'))}">${icon('back')}</button>
       <div class="track-wrap"><div class="track-slot"></div><span class="folio"></span></div>
@@ -986,40 +1239,63 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
 
   const root = app.querySelector('.reader');
   const stage = root.querySelector('#stage');
+  const strip = stage.querySelector('.strip');
+  let lw = 0;
+  let gap = 0;
+  let leaves = [];
 
-  function paint(dir = 0) {
-    const slot = slots[at];
-    const leaf = document.createElement('article');
-    leaf.className = `leaf leaf-${slot.type}`;
-    leaf.tabIndex = -1;
-    leaf.innerHTML = leafHtml(story, slot, have);
-    const old = stage.querySelector('.leaf');
-    stage.appendChild(leaf);
-    const reduce = prefersReducedMotion();
-    if (old) {
-      if (dir && !reduce && slot.type !== 'paywall' && !old.classList.contains('leaf-paywall')) {
-        old.style.cssText = `position:absolute;left:0;right:0;top:${old.offsetTop}px`;
-        old.animate([{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${-dir * 28}px)`, opacity: 0 }], { duration: 180, easing: 'ease-in' }).finished.then(() => old.remove());
-        leaf.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-      } else old.remove();
+  /** Page width and gap: the whole stage on a phone, a page with its neighbours showing on a wide screen. */
+  function measure() {
+    const w = stage.clientWidth || window.innerWidth;
+    if (w >= 900) { lw = Math.min(700, Math.round(w - 260)); gap = 40; }
+    else { lw = w; gap = 0; }
+    root.style.setProperty('--lw', lw + 'px');
+    root.style.setProperty('--gap', gap + 'px');
+    return w;
+  }
+  const offsetFor = (i) => (stage.clientWidth - lw) / 2 - i * (lw + gap);
+
+  function place(i, { animate = true, dx = 0 } = {}) {
+    strip.style.transition = animate && !prefersReducedMotion() ? '' : 'none';
+    strip.style.transform = `translate3d(${offsetFor(i) + dx}px,0,0)`;
+  }
+
+  function build() {
+    strip.innerHTML = slots.map((slot, i) => `<article class="leaf leaf-${slot.type}${slot.opener ? ' leaf-opener' : ''}" data-i="${i}" style="--i:${i}" tabindex="-1">${leafHtml(story, slot, have, i)}</article>`).join('');
+    leaves = [...strip.children];
+    for (const el of leaves) {
+      el.querySelector('.pw-buy')?.addEventListener('click', onBuy);
+      el.querySelector('.pw-whole')?.addEventListener('click', onBuyWhole);
     }
-    if (slot.type !== 'paywall') window.scrollTo(0, 0);
+  }
+
+  function paint({ animate = true } = {}) {
+    const slot = slots[at];
+    place(at, { animate });
+    leaves.forEach((el, i) => {
+      const on = i === at;
+      el.classList.toggle('is-current', on);
+      el.classList.toggle('is-near', Math.abs(i - at) === 1);
+      el.inert = !on;
+      if (on) el.removeAttribute('aria-hidden'); else el.setAttribute('aria-hidden', 'true');
+    });
     const list = chs();
     const ch = list[slot.ci ?? 0];
     const pageNo = slot.type === 'page' ? slot.index + 1 : Math.min(slot.index, total);
-    const named = list.length > 1 && (slot.type === 'chapter' || slot.type === 'paywall');
+    const named = list.length > 1 && slot.type === 'paywall';
     const folio = slot.type === 'end'
       ? t('reader.end')
       : named
         ? t('chapter.of', { n: (slot.ci ?? 0) + 1, total: list.length })
         : t('reader.pageOf', { n: pageNo, total });
     root.querySelector('.folio').textContent = folio;
+    root.querySelector('#reader-live').textContent = folio;
     root.querySelector('.rsub').textContent = list.length > 1 && ch && !ch.implicit
       ? `${t('chapter.n', { n: ch.number })}${ch.title.trim() ? ' · ' + ch.title.trim() : ''}`
       : folio;
     const read = Math.min(slot.index + (slot.type === 'page' ? 1 : 0), total);
     root.querySelector('.track-slot').innerHTML = trackHtml(story, have, read);
-    root.querySelectorAll('[data-act=prev]').forEach((b) => { b.disabled = at === 0; });
+    root.querySelector('.rbar [data-act=prev]').disabled = at === 0;
     root.querySelector('.rbar [data-act=next]').disabled = at === slots.length - 1;
     root.dataset.slot = slot.type;
     if (slot.type === 'paywall') root.classList.remove('immersive');
@@ -1027,22 +1303,19 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
       if (slot.type === 'page') progress.set(story.slug, slot.index, total, { chapter: (slot.ci ?? 0) + 1, chapters: list.length });
       history.replaceState(history.state, '', `#/r/${slugUrl(story)}/${slot.index + 1}`);
     }
-    leaf.querySelector('.pw-buy')?.addEventListener('click', onBuy);
-    leaf.querySelector('.pw-whole')?.addEventListener('click', onBuyWhole);
-    const sheet = leaf.querySelector('.pw-sheet');
-    if (sheet) dragToDismiss(sheet, sheet.querySelector('.grip'), () => { sheet.style.transform = ''; go(-1); });
   }
 
   function go(delta) {
     const next = at + delta;
-    if (next < 0 || next >= slots.length) return;
+    if (next < 0 || next >= slots.length) { place(at); return false; }
     at = next;
-    paint(Math.sign(delta));
+    paint();
+    return true;
   }
 
-  /** The one authored moment: the lock springs open, then the page turns. */
+  /** The one authored moment: the lock springs open, then the strip turns to the page it opened. */
   async function openUp(page) {
-    const lock = stage.querySelector('.pw-lock');
+    const lock = leaves[at]?.querySelector('.pw-lock');
     if (lock && !prefersReducedMotion()) {
       lock.querySelector('.ic-shut')?.remove();
       lock.querySelector('.ic-open')?.setAttribute('style', 'display:block');
@@ -1050,10 +1323,14 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
       await new Promise((res) => setTimeout(res, 560));
     }
     have = access(story.slug);
-    slots = readerSlots(story, have);
-    at = clampReadable(story, page, have);
+    ({ flow: slots, map } = flowOf(story, have));
+    at = map[clampReadable(story, page, have)] ?? 0;
     renderTabbar();
-    paint(1);
+    build();
+    // start one page back and turn forward, so the page that opened arrives the usual way
+    place(Math.max(0, at - 1), { animate: false });
+    strip.getBoundingClientRect();
+    paint();
   }
 
   async function onBuy(e) {
@@ -1071,7 +1348,7 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
     }
     let r = unlockChapter({ wallet, unlocks, story, chapter: ch });
     if (r.status === 'short') {
-      const top = await openTopUp();
+      const top = await openTopUp({ need: r.need });
       r = top?.status === 'paid' ? unlockChapter({ wallet, unlocks, story, chapter: ch }) : r;
     }
     btn.disabled = false;
@@ -1090,48 +1367,80 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
     await openUp(ch.first + ch.freeUntil);
   }
 
-  // Taps: left third back, right third forward, the middle shows or hides the bars.
+  // Taps: a neighbouring page turns to it; on the page, the left third goes back, the
+  // right third forward, the middle shows or hides the bars.
   stage.addEventListener('click', (e) => {
     if (e.target.closest('a, button, input, label, .pw-sheet')) return;
     if (String(getSelection?.() || '').length) return;
-    const r = stage.getBoundingClientRect();
+    const leaf = e.target.closest('.leaf');
+    const i = leaf ? Number(leaf.dataset.i) : at;
+    if (leaf && i !== at) { go(i - at); return; }
+    const r = (leaves[at] || stage).getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
     if (x < 0.3) go(-1);
     else if (x > 0.7) go(1);
     else if (root.dataset.slot !== 'paywall') root.classList.toggle('immersive');
   });
 
-  // Swipes (touch and pen). Vertical movement scrolls the page instead.
-  let sx = 0, sy = 0, tracking = false, leafEl = null;
+  // Swipes (touch and pen): the strip follows the finger, then settles. Vertical
+  // movement scrolls the page instead.
+  let sx = 0, sy = 0, st = 0, tracking = false, dragging = false;
+  const resist = (dx) => {
+    const atStart = at === 0 && dx > 0;
+    const atEnd = at === slots.length - 1 && dx < 0;
+    return atStart || atEnd ? dx * 0.28 : dx;
+  };
   stage.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' || e.target.closest('.pw-sheet')) return;
-    tracking = true; sx = e.clientX; sy = e.clientY; leafEl = stage.querySelector('.leaf');
+    if (e.pointerType === 'mouse' || e.target.closest('.pw-sheet button, .pw-sheet a')) return;
+    tracking = true; dragging = false; sx = e.clientX; sy = e.clientY; st = performance.now();
   });
   stage.addEventListener('pointermove', (e) => {
-    if (!tracking || !leafEl) return;
+    if (!tracking) return;
     const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (Math.abs(dx) > Math.abs(dy) * 1.3 && !prefersReducedMotion()) leafEl.style.transform = `translateX(${dx * 0.35}px)`;
+    if (!dragging && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      dragging = true;
+      root.classList.add('is-dragging');
+    }
+    if (dragging) place(at, { animate: false, dx: resist(dx) });
   });
   const endSwipe = (e) => {
     if (!tracking) return;
     tracking = false;
+    root.classList.remove('is-dragging');
     const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (leafEl) leafEl.style.transform = '';
-    if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+    const speed = Math.abs(dx) / Math.max(1, performance.now() - st);
+    const far = Math.abs(dx) > Math.min(64, lw * 0.18) || (Math.abs(dx) > 24 && speed > 0.45);
+    if (Math.abs(dx) > Math.abs(dy) * 1.2 && far) {
       // A swipe may be followed by a click on the same spot; swallow only that one, and
       // only briefly, since a drag usually fires no click and the next tap must still work.
       const swallow = (ev) => ev.stopImmediatePropagation();
       stage.addEventListener('click', swallow, { capture: true, once: true });
       setTimeout(() => stage.removeEventListener('click', swallow, { capture: true }), 400);
       go(dx < 0 ? 1 : -1);
-    }
+    } else if (dragging) place(at);
+    dragging = false;
   };
   stage.addEventListener('pointerup', endSwipe);
-  stage.addEventListener('pointercancel', () => { tracking = false; if (leafEl) leafEl.style.transform = ''; });
+  stage.addEventListener('pointercancel', () => { tracking = false; root.classList.remove('is-dragging'); if (dragging) place(at); dragging = false; });
+
+  // A sideways swipe on a trackpad turns one page per gesture.
+  let wheelSum = 0, wheelLock = 0;
+  stage.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now < wheelLock) return;
+    wheelSum += e.deltaX;
+    if (Math.abs(wheelSum) > 60) {
+      go(wheelSum > 0 ? 1 : -1);
+      wheelSum = 0;
+      wheelLock = now + 450;
+    }
+  }, { passive: false });
 
   root.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]');
-    if (!a) return;
+    if (!a || a.closest('.leaf')) return;
     if (a.dataset.act === 'prev') go(-1);
     if (a.dataset.act === 'next') go(1);
     if (a.dataset.act === 'settings') openReaderSettings();
@@ -1141,11 +1450,21 @@ function renderReader(story, startSlot, { acc = access(story.slug), save = true 
     if (document.querySelector('dialog[open]')) return;
     if (['ArrowRight', 'PageDown'].includes(e.key) || (e.key === ' ' && !e.shiftKey)) { e.preventDefault(); go(1); }
     if (['ArrowLeft', 'PageUp'].includes(e.key) || (e.key === ' ' && e.shiftKey)) { e.preventDefault(); go(-1); }
+    if (e.key === 'Home') { e.preventDefault(); go(-at); }
   };
+  const onResize = () => { measure(); place(at, { animate: false }); };
   document.addEventListener('keydown', onKey);
-  cleanupReader = () => { document.removeEventListener('keydown', onKey); cleanupReader = null; };
+  window.addEventListener('resize', onResize);
+  cleanupReader = () => {
+    document.removeEventListener('keydown', onKey);
+    window.removeEventListener('resize', onResize);
+    cleanupReader = null;
+  };
 
-  paint(0);
+  measure();
+  build();
+  paint({ animate: false });
+  window.scrollTo(0, 0);
 }
 
 async function viewReader(slug, pageParam) {
@@ -1268,10 +1587,13 @@ async function viewLibrary(query) {
 
 function balanceHtml({ cta = true } = {}) {
   const bal = wallet.balance();
-  return `<div class="balance">
+  const st = plans.get();
+  return `<div class="balance grain">
+    <span class="orb orb-a" aria-hidden="true"></span><span class="orb orb-b" aria-hidden="true"></span>
     <span class="balance-cap">${esc(t('wallet.balance'))}</span>
     <span class="balance-fig"><b class="wal-num">${bal}</b>${coin('icon')}</span>
     <span class="balance-unit">${esc(i18n.tp('unit.coins', bal))}</span>
+    <a class="balance-plan" href="#/plans">${icon('sparkle', 'icon-s')}<span>${esc(st.plan === 'free' ? t('plans.noneShort') : t('plans.nextShort', { plan: planName(st.plan), n: planById(st.plan).coins, date: i18n.date(st.nextCoinsAt) }))}</span>${icon('chevron', 'icon-s')}</a>
     <span class="testtag">${esc(t('app.testMode'))}</span>
     ${cta ? `<button class="btn btn-primary" data-act="topup">${icon('plus', 'icon-s')}${esc(t('wallet.topUp'))}</button>` : ''}
   </div>`;
@@ -1280,7 +1602,7 @@ function balanceHtml({ cta = true } = {}) {
 async function viewProfile() {
   const bal = wallet.balance();
   const hasBuys = purchases.all().length || unlocks.count();
-  const hasWallet = bal || wallet.history().length;
+  const hasWallet = bal || wallet.history().length || plans.get().plan !== 'free';
   const dark = currentTheme() === 'dark';
   const info = (ic, title, sub) => `<li class="cell"><span class="cell-ic is-tint">${icon(ic)}</span><span class="cell-main"><span class="cell-title">${esc(t(title))}</span><span class="cell-sub">${esc(t(sub))}</span></span></li>`;
   app.innerHTML = `<div class="screen profile profile-screen">
@@ -1289,6 +1611,7 @@ async function viewProfile() {
     <section class="profile-card wal-card" aria-label="${esc(t('wallet.title'))}">${balanceHtml()}</section>
     <ul class="group has-icons gap-top">
       <li><a class="cell" href="#/wallet"><span class="cell-ic">${icon('wallet')}</span><span class="cell-main"><span class="cell-title">${esc(t('profile.walletRow'))}</span></span><span class="cell-val">${bal}</span>${chev()}</a></li>
+      <li><a class="cell" href="#/plans"><span class="cell-ic">${icon('sparkle')}</span><span class="cell-main"><span class="cell-title">${esc(t('nav.plans'))}</span></span><span class="cell-val">${esc(planName(plans.get().plan))}</span>${chev()}</a></li>
       <li><a class="cell" href="#/library"><span class="cell-ic">${icon('books')}</span><span class="cell-main"><span class="cell-title">${esc(t('nav.libraryTab'))}</span></span>${chev()}</a></li>
     </ul>
     <h2 class="group-h">${esc(t('profile.settings'))}</h2>
@@ -1343,8 +1666,9 @@ function openPrefs() {
 
 async function viewWallet() {
   const log = wallet.history();
-  const start = COIN_PACKS[Math.min(1, COIN_PACKS.length - 1)];
+  const start = PACKS[Math.min(1, PACKS.length - 1)].coins;
   const rowIcon = (e) => e.kind === 'topup' ? icon('plus')
+    : e.kind === 'plan' ? icon('sparkle')
     : e.kindOf === 'chapter' ? `<span class="wal-ch">${esc(String(e.chapterNumber ?? 1))}</span>`
     : icon('book');
   app.innerHTML = `<div class="screen wallet wallet-screen has-actbar">
@@ -1357,10 +1681,11 @@ async function viewWallet() {
     <h2 class="group-h">${esc(t('wallet.history'))}</h2>
     ${log.length
       ? `<ul class="group has-icons wal-log">${log.map((e) => {
-          const what = e.kind === 'topup' ? t('wallet.kind.topup')
+          const what = e.kind === 'topup' ? (e.bonus ? t('wallet.kind.topupBonus', { n: e.bonus }) : t('wallet.kind.topup'))
+            : e.kind === 'plan' ? t('wallet.kind.plan', { plan: planName(e.plan || 'free') })
             : e.kindOf === 'chapter' ? t('wallet.kind.chapter', { n: e.chapterNumber ?? 1 })
             : t('wallet.kind.story');
-          const name = e.kind === 'topup' ? '' : String(e.title || e.slug || '');
+          const name = e.kind === 'topup' || e.kind === 'plan' ? '' : String(e.title || e.slug || '');
           return `<li class="cell wal-row">
             <span class="cell-ic${e.delta > 0 ? ' is-tint' : ''}" aria-hidden="true">${rowIcon(e)}</span>
             <span class="cell-main"><span class="cell-title">${esc(name || what)}</span><span class="cell-sub">${esc(name ? `${what} · ${i18n.date(e.at)}` : i18n.date(e.at))}</span></span>
@@ -1378,10 +1703,7 @@ async function viewWallet() {
   });
   go.addEventListener('click', async () => {
     go.disabled = true;
-    const r = await buyCoins({ provider, wallet, coins: Number(go.dataset.pack), title: t('wallet.topUpTitle') });
-    if (r.status === 'paid') toast(t('wallet.topUpDone'));
-    else if (r.status === 'failed') toast(t('buy.failed'));
-    renderTabbar();
+    await topUp(Number(go.dataset.pack));
     rerender();
   });
 }
@@ -1393,8 +1715,8 @@ function viewError() {
   app.querySelector('[data-act=retry]').addEventListener('click', () => location.reload());
 }
 
-const DEPTH = { home: 0, catalog: 0, library: 0, profile: 0, shelf: 1, s: 1, wallet: 1, r: 2 };
-const TAB_OF = { home: 'home', catalog: 'search', shelf: 'home', library: 'library', profile: 'profile', wallet: 'profile' };
+const DEPTH = { home: 0, catalog: 0, library: 0, profile: 0, plans: 0, shelf: 1, s: 1, wallet: 1, r: 2 };
+const TAB_OF = { home: 'home', catalog: 'search', shelf: 'home', library: 'library', profile: 'profile', wallet: 'profile', plans: 'plans' };
 const NO_TABS = new Set(['s', 'r', 'wallet']);
 const GROUPED = new Set(['library', 'profile', 'wallet']);
 const scrollMemory = new Map();
@@ -1418,6 +1740,7 @@ async function show(view, parts, query) {
   else if (view === 'shelf' && parts[1]) await viewShelf(parts[1]);
   else if (view === 'profile') await viewProfile();
   else if (view === 'wallet') await viewWallet();
+  else if (view === 'plans') await viewPlans(query);
   else await viewHome();
 }
 
@@ -1432,8 +1755,15 @@ async function rerender() {
   syncThemeColor();
 }
 
+/** Drops the plan's monthly coins that came due since the last visit. */
+function accrue() {
+  const n = accruePlan({ store: plans, wallet, now: Date.now() });
+  if (n) { toast(t('plans.coinsArrived', { n })); renderTabbar(); }
+}
+
 async function route() {
   const token = ++routeToken;
+  accrue();
   cleanupReader?.();
   drawGridFn = null;
   document.querySelectorAll('dialog.sheet').forEach((d) => { if (d.open) d.close(); });
@@ -1460,7 +1790,6 @@ async function route() {
   const paint = async () => {
     document.body.dataset.view = view;
     document.body.dataset.tabs = NO_TABS.has(view) ? 'off' : 'on';
-    document.body.dataset.view = view;
     document.body.classList.toggle('is-grouped', GROUPED.has(view));
     if (TAB_OF[view]) markTab(TAB_OF[view]);
     try {
@@ -1514,6 +1843,7 @@ document.addEventListener('click', (e) => {
   if (act === 'reset-wallet') {
     if (!confirm(t('wallet.resetConfirm'))) return;
     wallet.reset();
+    plans.clear();
     toast(t('wallet.resetDone'));
     renderTabbar();
     rerender();
